@@ -1,4 +1,4 @@
-"""Generate the Vidura Conscience system-workflow assets.
+"""Generate the Lunar Ice Engine system-workflow assets.
 
 Emits, from ONE shared layout definition:
   1. docs/workflow.drawio            - editable diagrams.net (draw.io) diagram
@@ -38,7 +38,7 @@ STAGES = {
 
 BOXES = [
     dict(id="title", kind="text", x=90, y=16, w=1100, h=34,
-         title="VIDURA CONSCIENCE - SYSTEM WORKFLOW", stage=None),
+         title="LUNAR ICE ENGINE - SYSTEM WORKFLOW", stage=None),
     dict(id="subtitle", kind="text", x=90, y=54, w=1100, h=22,
          title="Subsurface-ice detection & solar-aware rover navigation  |  Chandrayaan-2 DFSAR / OHRC + DEM  |  Faustini crater, lunar south pole",
          stage=None),
@@ -171,8 +171,8 @@ def emit_drawio(path: Path) -> None:
             f'<mxGeometry relative="1" as="geometry" /></mxCell>'
         )
 
-    xml = f'''<mxfile host="app.diagrams.net" agent="vidura-scripts" version="24.7.8" type="device">
-  <diagram id="vidura-conscience-workflow" name="System Workflow">
+    xml = f'''<mxfile host="app.diagrams.net" agent="lunar-ice-scripts" version="24.7.8" type="device">
+  <diagram id="lunar-ice-engine-workflow" name="System Workflow">
     <mxGraphModel dx="1420" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="{CANVAS_W}" pageHeight="{CANVAS_H}" math="0" shadow="0">
       <root>
         <mxCell id="0" />

@@ -361,7 +361,7 @@ def render_lunar_path_figure():
     draw.text((plot_x + 160, plot2_y + 8), "Sun Exposure Factor (0-1)", font=f_stat_lbl, fill=TEXT_WHITE)
 
     # Footer note
-    draw.text((map_x, CANVAS_H - 35), "ISRO Chandrayaan-2 DFSAR/OHRC + NASA LOLA Lunar South Pole Dataset  |  Vidura Conscience Engine", font=f_mono, fill=TEXT_DIM)
+    draw.text((map_x, CANVAS_H - 35), "ISRO Chandrayaan-2 DFSAR/OHRC + NASA LOLA Lunar South Pole Dataset  |  Lunar Ice Engine", font=f_mono, fill=TEXT_DIM)
 
     OUT_PNG.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT_PNG, optimize=True)

@@ -1,16 +1,16 @@
 <div align="center">
 
 ```
-██╗   ██╗██╗██████╗ ██╗   ██╗██████╗  █████╗      ██████╗ ██████╗ ███╗   ██╗███████╗ ██████╗██╗███████╗███╗   ██╗ ██████╗███████╗
-██║   ██║██║██╔══██╗██║   ██║██╔══██╗██╔══██╗    ██╔════╝██╔═══██╗████╗  ██║██╔════╝██╔════╝██║██╔════╝████╗  ██║██╔════╝██╔════╝
-██║   ██║██║██║  ██║██║   ██║██████╔╝███████║    ██║     ██║   ██║██╔██╗ ██║███████╗██║     ██║█████╗  ██╔██╗ ██║██║     █████╗  
-╚██╗ ██╔╝██║██║  ██║██║   ██║██╔══██╗██╔══██║    ██║     ██║   ██║██║╚██╗██║╚════██║██║     ██║██╔══╝  ██║╚██╗██║██║     ██╔══╝  
- ╚████╔╝ ██║██████╔╝╚██████╔╝██║  ██║██║  ██║    ╚██████╗╚██████╔╝██║ ╚████║███████║╚██████╗██║███████╗██║ ╚████║╚██████╗███████╗
-  ╚═══╝  ╚═╝╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝     ╚═════╝ ╚═════╝ ╚═╝  ╚═══╝╚══════╝ ╚═════╝╚═╝╚══════╝╚═╝  ╚═══╝ ╚═════╝╚══════╝
+██╗     ██╗   ██╗███╗   ██╗ █████╗ ██████╗     ██╗ ██████╗███████╗    ███████╗███╗   ██╗ ██████╗ ██╗███╗   ██╗███████╗
+██║     ██║   ██║████╗  ██║██╔══██╗██╔══██╗    ██║██╔════╝██╔════╝    ██╔════╝████╗  ██║██╔════╝ ██║████╗  ██║██╔════╝
+██║     ██║   ██║██╔██╗ ██║███████║██████╔╝    ██║██║     █████╗      █████╗  ██╔██╗ ██║██║  ███╗██║██╔██╗ ██║█████╗  
+██║     ██║   ██║██║╚██╗██║██╔══██║██╔══██╗    ██║██║     ██╔══╝      ██╔══╝  ██║╚██╗██║██║   ██║██║██║╚██╗██║██╔══╝  
+███████╗╚██████╔╝██║ ╚████║██║  ██║██║  ██║    ██║╚██████╗███████╗    ███████╗██║ ╚████║╚██████╔╝██║██║ ╚████║███████╗
+╚══════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝  ╚═╝    ╚═╝ ╚═════╝╚══════╝    ╚══════╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝╚═╝  ╚═══╝╚══════╝
 ```
 
 ### 🛰️ Autonomous Subsurface Lunar Ice Prospector & 3D Solar-Aware Rover Navigation Engine
-**Target Target Sector: Faustini Crater Permanently Shadowed Region (PSR) · Lunar South Pole (86.80°S, 139.30°E) · Datum: EPSG:3031**
+**Target Sector: Faustini Crater Permanently Shadowed Region (PSR) · Lunar South Pole (86.80°S, 139.30°E) · Datum: EPSG:3031**
 
 <p align="center">
   <a href="https://github.com/MoulendraBalaji/lunar-ice-engine/actions/runs/32638279314"><img src="https://img.shields.io/badge/CI%2FCD-Passing%20100%25-00E676?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status" /></a>
@@ -35,7 +35,7 @@
 
 ## 🌌 Mission Executive Summary
 
-**Vidura Conscience** is an autonomous mission planning platform and interactive 3D WebGL mission control console engineered for lunar south polar prospecting. Operating at the extreme environment of **Faustini Crater ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, the system ingests multi-modal planetary datasets—**ISRO Chandrayaan-2 Dual-Frequency SAR (DFSAR)** hybrid-polarimetry Stokes vectors, **OHRC sub-meter optical imagery**, and **NASA LOLA Digital Elevation Models (DEM)**.
+**Lunar Ice Engine** is an autonomous mission planning platform and interactive 3D WebGL mission control console engineered for lunar south polar prospecting. Operating at the extreme environment of **Faustini Crater ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, the system ingests multi-modal planetary datasets—**ISRO Chandrayaan-2 Dual-Frequency SAR (DFSAR)** hybrid-polarimetry Stokes vectors, **OHRC sub-meter optical imagery**, and **NASA LOLA Digital Elevation Models (DEM)**.
 
 The engine executes real-time polarimetric radar decomposition to pinpoint subsurface water-ice deposits beneath regolith overburden, scans topography for mobility hazards, models grazing solar illumination using 1.4 km horizon ray-marching, and generates energy-optimal 3D traversal trajectories with battery state-of-charge (SoC) management.
 
@@ -62,7 +62,7 @@ The engine executes real-time polarimetric radar decomposition to pinpoint subsu
 The pipeline bridges raw planetary rasters to an interactive, hardware-accelerated 3D operations console:
 
 <div align="center">
-  <img src="docs/images/workflow.png" alt="Vidura Conscience Architecture Workflow" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 229, 255, 0.15);" />
+  <img src="docs/images/workflow.png" alt="Lunar Ice Engine Architecture Workflow" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 229, 255, 0.15);" />
 </div>
 
 <br/>
@@ -120,7 +120,7 @@ The pipeline bridges raw planetary rasters to an interactive, hardware-accelerat
 
 ## 📍 Real Moon South Pole: Faustini Traversal Findings
 
-Using real topographic data from the **Faustini Crater sector ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, Vidura Conscience solved the traversal corridor from an illuminated landing site on the high crater rim down through steep terrain into the permanently shadowed core:
+Using real topographic data from the **Faustini Crater sector ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, the navigation engine computed the optimal traversal corridor from an illuminated landing site on the high crater rim down through steep terrain into the permanently shadowed core:
 
 <div align="center">
   <img src="docs/images/lunar_south_pole_path.png" alt="Real Moon South Pole Faustini Traversal Results" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(255, 215, 0, 0.15);" />

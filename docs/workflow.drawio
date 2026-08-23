@@ -1,10 +1,10 @@
-<mxfile host="app.diagrams.net" agent="vidura-scripts" version="24.7.8" type="device">
-  <diagram id="vidura-conscience-workflow" name="System Workflow">
+<mxfile host="app.diagrams.net" agent="lunar-ice-scripts" version="24.7.8" type="device">
+  <diagram id="lunar-ice-engine-workflow" name="System Workflow">
     <mxGraphModel dx="1420" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="1120" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-    <mxCell id="title" value="VIDURA CONSCIENCE - SYSTEM WORKFLOW" style="text;html=1;align=center;verticalAlign=middle;fontSize=21;fontStyle=1;fontColor=#111827;" vertex="1" parent="1"><mxGeometry x="90" y="16" width="1100" height="34" as="geometry" /></mxCell>
+    <mxCell id="title" value="LUNAR ICE ENGINE - SYSTEM WORKFLOW" style="text;html=1;align=center;verticalAlign=middle;fontSize=21;fontStyle=1;fontColor=#111827;" vertex="1" parent="1"><mxGeometry x="90" y="16" width="1100" height="34" as="geometry" /></mxCell>
     <mxCell id="subtitle" value="Subsurface-ice detection &amp; solar-aware rover navigation  |  Chandrayaan-2 DFSAR / OHRC + DEM  |  Faustini crater, lunar south pole" style="text;html=1;align=center;verticalAlign=middle;fontSize=13;fontColor=#374151;" vertex="1" parent="1"><mxGeometry x="90" y="54" width="1100" height="22" as="geometry" /></mxCell>
     <mxCell id="src_dfsar" value="&lt;b&gt;Chandrayaan-2 DFSAR&lt;/b&gt;&lt;br/&gt;S-band hybrid-pol Stokes cube (S0-S3)&lt;br/&gt;ch2_sar_sband_stokes.tif" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1F2937;fontSize=12;spacing=4;" vertex="1" parent="1"><mxGeometry x="40" y="112" width="360" height="100" as="geometry" /></mxCell>
     <mxCell id="src_dem" value="&lt;b&gt;Lunar DEM - Faustini PSR tile&lt;/b&gt;&lt;br/&gt;ldem_87s_faustini.tif  -  500 x 500 px @ 5 m&lt;br/&gt;EPSG:3031 polar stereographic" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontColor=#1F2937;fontSize=12;spacing=4;" vertex="1" parent="1"><mxGeometry x="460" y="112" width="360" height="100" as="geometry" /></mxCell>
