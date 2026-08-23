@@ -1,0 +1,4 @@
+# Development / CI-only dependencies for the Vidura Conscience backend.
+pytest>=8.0,<10.0
+# starlette >=1.6 TestClient requires the httpx2 client package.
+httpx2>=0.28,<1.0

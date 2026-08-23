@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+
+# Regenerable synthetic dataset (ensure_dataset() rebuilds deterministically)
+backend/data/
+
+# Scratch diagnostics
+_diag*.py
+_probe*.py
+_smoke_test.py
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

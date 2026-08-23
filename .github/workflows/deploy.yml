@@ -1,0 +1,116 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_BASE: ${{ github.repository }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-push-backend:
+    name: Build & push backend image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_BASE }}-backend
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha,prefix=
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-push-frontend:
+    name: Build & push frontend image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_BASE }}-frontend
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha,prefix=
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  smoke-deployed-stack:
+    name: Compose stack smoke test
+    runs-on: ubuntu-latest
+    needs: [build-push-backend, build-push-frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Launch full stack
+        run: docker compose up --build -d
+
+      - name: Wait for API readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/api/health > /dev/null; then
+              echo "Backend healthy"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Backend failed to become healthy"; exit 1
+
+      - name: Exercise mission endpoints
+        run: |
+          set -e
+          curl -sf http://localhost:8000/api/polarimetry/ice-targets | grep -q '"clusters"'
+          curl -sf http://localhost:8000/api/hazards/landing-zones | grep -q '"zones"'
+          curl -sf -X POST http://localhost:8000/api/pathfinder/plan \
+            -H 'Content-Type: application/json' -d '{}' | grep -q '"waypoints"'
+          FRONT=$(curl -sf http://localhost:5173/)
+          echo "$FRONT" | grep -q '<div id="root">' && echo "Frontend serving OK"
+
+      - name: Dump compose logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
