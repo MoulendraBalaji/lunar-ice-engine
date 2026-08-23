@@ -1,4 +1,4 @@
-# Vidura Conscience backend image
+# Lunar Ice Engine backend image
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,6 +6,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
+
+# Install system dependencies required by rasterio/gdal wheels on debian-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libexpat1 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
