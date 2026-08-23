@@ -1,6 +1,11 @@
 <div align="center">
 
-  <img src="docs/images/banner.png" alt="Lunar Ice Engine Header Banner" width="100%" style="border-radius: 10px; margin-bottom: 16px;" />
+# 🌖 Lunar Ice Engine
+
+### Autonomous Subsurface Lunar Ice Prospector & 3D Solar-Aware Rover Navigation
+**Target Sector: Faustini Crater Permanently Shadowed Region (PSR) · Lunar South Pole (86.80°S, 139.30°E) · Datum: EPSG:3031**
+
+<br/>
 
 <p align="center">
   <a href="https://github.com/MoulendraBalaji/lunar-ice-engine/actions/runs/32638279314"><img src="https://img.shields.io/badge/CI%2FCD-Passing%20100%25-00E676?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status" /></a>
