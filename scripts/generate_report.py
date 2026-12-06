@@ -80,9 +80,9 @@ def _render_figure(
     prob_s = ice_res["probability"][::stride, ::stride][:tile, :tile]
     illum_s = tr["illum_fraction"][::stride, ::stride][:tile, :tile]
 
-    max_hor_s = np.max(analysis.get_horizon_bank(scene).astype(np.float32) * 0.2 - 10.0, axis=0)[
-        ::stride, ::stride
-    ][:tile, :tile]
+    max_hor_s = (
+        np.max(analysis.get_horizon_bank(scene), axis=0).astype(np.float32) * 0.2 - 10.0
+    )[::stride, ::stride][:tile, :tile]
 
     # Panel 1: Hillshade + subtle elevation tint
     elev_rgb = _colorize_gray(dem_s, float(dem_s.min()), float(dem_s.max()), (24, 24, 29), (218, 214, 206))

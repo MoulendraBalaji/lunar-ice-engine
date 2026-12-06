@@ -50,6 +50,11 @@ _ephem_cache = _LRUCache(maxsize=4)
 _time_illum_cache = _LRUCache(maxsize=4)
 _ice_cache = _LRUCache(maxsize=16)
 
+_horizon_compute_lock = threading.Lock()
+_ephem_compute_lock = threading.Lock()
+_time_illum_compute_lock = threading.Lock()
+_ice_compute_lock = threading.Lock()
+
 
 def clear_analysis_caches() -> None:
     _horizon_cache.clear()
@@ -64,6 +69,14 @@ def get_horizon_bank(scene: Scene) -> np.ndarray:
     cached = _horizon_cache.get(key)
     if cached is not None:
         return cached
+    with _horizon_compute_lock:
+        cached = _horizon_cache.get(key)
+        if cached is not None:
+            return cached
+        return _load_or_build_horizon_bank(scene, key)
+
+
+def _load_or_build_horizon_bank(scene: Scene, key: tuple) -> np.ndarray:
 
     disk_path = config.REAL_DIR / scene.site_id / f"{scene.site_id}_horizon_bank_v2.npy"
     if scene.dem_provenance == "measured" and disk_path.exists():
@@ -121,6 +134,14 @@ def get_site_ephemeris(scene: Scene) -> dict[str, Any]:
     cached = _ephem_cache.get(key)
     if cached is not None:
         return cached
+    with _ephem_compute_lock:
+        cached = _ephem_cache.get(key)
+        if cached is not None:
+            return cached
+        return _load_or_build_ephemeris(scene, key)
+
+
+def _load_or_build_ephemeris(scene: Scene, key: tuple) -> dict[str, Any]:
 
     disk_path = config.DATA_DIR / f"ephemeris_{scene.site_id}_2026_2030.npz"
     if disk_path.exists():
@@ -163,6 +184,14 @@ def get_time_resolved_illumination(scene: Scene) -> dict[str, np.ndarray]:
     cached = _time_illum_cache.get(key)
     if cached is not None:
         return cached
+    with _time_illum_compute_lock:
+        cached = _time_illum_cache.get(key)
+        if cached is not None:
+            return cached
+        return _compute_time_resolved_illumination(scene, key)
+
+
+def _compute_time_resolved_illumination(scene: Scene, key: tuple) -> dict[str, np.ndarray]:
 
     bank = get_horizon_bank(scene)
     ephem = get_site_ephemeris(scene)
@@ -216,9 +245,24 @@ def get_ice_analysis(
     if cached is not None:
         return cached
 
+    with _ice_compute_lock:
+        cached = _ice_cache.get(key)
+        if cached is not None:
+            return cached
+        return _compute_ice_analysis(scene, cpr_threshold, dop_threshold, prob_threshold, key)
+
+
+def _compute_ice_analysis(
+    scene: Scene,
+    cpr_threshold: float,
+    dop_threshold: float,
+    prob_threshold: float,
+    key: tuple,
+) -> dict[str, Any]:
     bank = get_horizon_bank(scene)
     tr = get_time_resolved_illumination(scene)
-    max_horizon = np.max(bank.astype(np.float32) * 0.2 - 10.0, axis=0)
+    # Reduce along axis=0 BEFORE float32 conversion (4 MiB vs 2,061 MiB temporary)
+    max_horizon = np.max(bank, axis=0).astype(np.float32) * 0.2 - 10.0
 
     ml = pol_core.infer_ice_probability(
         slope_deg=scene.slope,

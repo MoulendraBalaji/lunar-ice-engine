@@ -84,15 +84,20 @@ def hazard_features(
 ) -> list[dict[str, Any]]:
     """Vectorise impassable terrain into GeoJSON-style polygon dicts."""
     from rasterio import features as rfeatures
+    from rasterio.transform import Affine
     from shapely.geometry import mapping, shape
 
-    impassable = (slope_deg >= float(max_slope_deg)).astype(np.uint8)
+    stride = 2 if slope_deg.size > 400_000 else 1
+    sl_view = slope_deg[::stride, ::stride]
+    tr_view = transform * Affine.scale(stride) if stride > 1 else transform
+
+    impassable = (sl_view >= float(max_slope_deg)).astype(np.uint8)
     if not impassable.any():
         return []
 
     polygons: list[tuple[float, dict]] = []
     for geom, _value in rfeatures.shapes(
-        impassable, mask=impassable.astype(bool), transform=transform, connectivity=4
+        impassable, mask=impassable.astype(bool), transform=tr_view, connectivity=4
     ):
         shp = shape(geom)
         if shp.is_empty:

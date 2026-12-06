@@ -4,6 +4,7 @@ Navigation Engine. FastAPI application entrypoint."""
 from __future__ import annotations
 
 import contextlib
+import threading
 import time
 from typing import Any
 
@@ -14,7 +15,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app import config
 from app.api import hazards, pathfinder, polarimetry, v1
-from app.core import ingest
+from app.core import analysis, ingest
 from app.core.logging_utils import configure_logging, new_request_id, problem_response
 from app.schemas.schemas import HealthResponse
 
@@ -22,9 +23,20 @@ configure_logging()
 log = structlog.get_logger("lunar_ice_engine")
 
 
+def _warm_default_scene_async() -> None:
+    try:
+        scene = ingest.get_scene(config.DEFAULT_SITE_ID)
+        analysis.get_horizon_bank(scene)
+        analysis.get_time_resolved_illumination(scene)
+        analysis.get_ice_analysis(scene)
+        log.info("background_warm_complete", site_id=scene.site_id)
+    except Exception as exc:
+        log.warning("background_warm_skipped", reason=str(exc))
+
+
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Load default Scene quickly at startup; horizon banks warm lazily on demand."""
+    """Load default Scene quickly at startup and warm heavy arrays asynchronously."""
     config.ensure_data_directories()
     try:
         scene = ingest.get_scene(config.DEFAULT_SITE_ID)
@@ -35,6 +47,8 @@ async def lifespan(_app: FastAPI):
             shape=scene.shape,
             crs=scene.crs_name,
         )
+        if scene.dem_provenance == "measured":
+            threading.Thread(target=_warm_default_scene_async, daemon=True).start()
     except Exception as exc:
         log.warning("startup_scene_deferred", reason=str(exc))
     yield
