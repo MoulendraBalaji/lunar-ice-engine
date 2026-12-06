@@ -20,7 +20,7 @@ from rasterio.transform import Affine
 from scipy.ndimage import gaussian_filter
 
 from app import config
-from app.core.crs import project_from_lonlat, resolve_crs
+from app.core.crs import crs_display_name, project_from_lonlat, resolve_crs
 from app.core.scene import Scene
 from app.core.sites import SiteSpec, get_site
 
@@ -91,7 +91,7 @@ def _read_single_band(path: Path) -> tuple[np.ndarray, Affine, str, str]:
             arr[arr == src.nodata] = np.nan
         crs_wkt = src.crs.to_wkt() if src.crs else resolve_crs(None).to_wkt()
         crs_obj = CRS.from_wkt(crs_wkt)
-        return arr, src.transform, crs_wkt, (crs_obj.name or "Moon2000_spole")
+        return arr, src.transform, crs_wkt, crs_display_name(crs_obj)
 
 
 def _crop_aoi_slice(

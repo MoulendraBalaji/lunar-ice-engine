@@ -11,7 +11,7 @@ import numpy as np
 from rasterio.transform import from_origin
 from scipy.ndimage import gaussian_filter
 
-from app.core.crs import project_from_lonlat, resolve_crs
+from app.core.crs import crs_display_name, project_from_lonlat, resolve_crs
 from app.core.ingest import compute_normals_enu, compute_slope_baselines
 from app.core.scene import Scene
 from app.core.sites import get_site
@@ -103,7 +103,7 @@ def build_synthetic_scene(
         transform=transform,
         full_transform=transform,
         crs_wkt=crs_wkt,
-        crs_name=crs.name or "Moon2000_spole",
+        crs_name=crs_display_name(crs),
         shape=(grid_n, grid_n),
         pixel_size_m=pixel_size_m,
         bounds_m=bounds,
@@ -117,6 +117,6 @@ def build_synthetic_scene(
             "licence": "MIT (test fixture)",
             "resolution_m": pixel_size_m,
             "interpolated_pct": None,
-            "crs_name": crs.name or "Moon2000_spole",
+            "crs_name": crs_display_name(crs),
         },
     )

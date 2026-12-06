@@ -24,6 +24,14 @@ def resolve_crs(crs_wkt: str | None = None) -> CRS:
     return CRS.from_proj4(config.MOON_SOUTH_POLAR_PROJ)
 
 
+def crs_display_name(crs: CRS) -> str:
+    """Return a human-readable Moon CRS name even for anonymous PROJ4 objects."""
+    name = (crs.name or "").strip()
+    if not name or name.lower() == "unknown":
+        return "Moon2000_spole"
+    return name
+
+
 @lru_cache(maxsize=8)
 def _fwd_inv_transformers(crs_wkt: str) -> tuple[Transformer, Transformer]:
     crs = resolve_crs(crs_wkt)
