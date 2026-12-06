@@ -1,5 +1,5 @@
 """Pydantic schema package for Vidura Conscience."""
-from app.schemas.schemas import (  # noqa: F401
+from app.schemas.schemas import (
     Coordinate2D,
     HealthResponse,
     IceTarget,
