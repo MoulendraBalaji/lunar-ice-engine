@@ -106,7 +106,7 @@ export default function TraversalChart({
                 }}
               />
               <ReferenceLine yAxisId="slope" y={maxSlopeDeg} stroke="#c96550" strokeDasharray="4 4" />
-              <ReferenceLine x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
+              <ReferenceLine yAxisId="elev" x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
               <Area
                 yAxisId="elev"
                 type="monotone"
@@ -151,7 +151,7 @@ export default function TraversalChart({
                 }}
               />
               <ReferenceLine yAxisId="soc" y={reserveSocPct} stroke="#c96550" strokeDasharray="4 4" />
-              <ReferenceLine x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
+              <ReferenceLine yAxisId="soc" x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
               <Line
                 yAxisId="soc"
                 type="monotone"

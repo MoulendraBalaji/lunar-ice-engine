@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Header from '../components/Header';
 import TelemetryHUD from '../components/TelemetryHUD';
 import EvidencePanel from '../components/EvidencePanel';
+import TraversalChart from '../components/TraversalChart';
 import { api } from '../services/api';
 import { computeRoverYawRad } from '../utils/roverMath';
 import { useMissionStore } from '../stores/useMissionStore';
@@ -145,6 +146,59 @@ describe('Lunar Ice Engine UI', () => {
     expect(nextProb).toBeCloseTo(0.7, 4);
     const rasterUrl = api.iceRasterUrl('Faustini_F2_DSC', 1.0, 0.13, nextProb, 2);
     expect(rasterUrl).toContain('prob_threshold=0.70');
+  });
+
+  it('renders TraversalChart across both tabs without Recharts yAxisId invariant errors', () => {
+    const wps = [
+      {
+        seq: 0,
+        x: 78000,
+        y: 10000,
+        lonlat: [82.31, -87.39] as [number, number],
+        elevation: -2800,
+        slope: 3.5,
+        battery_soc: 100,
+        battery_wh: 1800,
+        temperature_k: 240,
+        heading: 45,
+        sun_exposure: 0,
+        speed_ms: 0.08,
+        pitch: 1.0,
+        roll: 0,
+        distance_from_start: 0,
+        target_distance: 500,
+        elapsed_s: 0,
+        wait_s: 0,
+        lit: false,
+      },
+      {
+        seq: 1,
+        x: 78200,
+        y: 10300,
+        lonlat: [82.32, -87.39] as [number, number],
+        elevation: -2810,
+        slope: 7.2,
+        battery_soc: 92,
+        battery_wh: 1656,
+        temperature_k: 235,
+        heading: 45,
+        sun_exposure: 0,
+        speed_ms: 0.075,
+        pitch: -2.0,
+        roll: 0.2,
+        distance_from_start: 360,
+        target_distance: 140,
+        elapsed_s: 4500,
+        wait_s: 0,
+        lit: false,
+      },
+    ];
+    render(
+      <TraversalChart waypoints={wps} currentIndex={0} maxSlopeDeg={15} reserveSocPct={20} />
+    );
+    expect(screen.getByText('Traverse Profile')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Battery SoC & Sun' }));
+    expect(screen.getByRole('button', { name: 'Battery SoC & Sun' })).toBeInTheDocument();
   });
 
   it('computes yaw in Three.js East=+X / North=-Z convention correctly (F-03)', () => {
