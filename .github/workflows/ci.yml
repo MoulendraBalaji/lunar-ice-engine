@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "rebuild/*"]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
@@ -12,16 +12,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend-tests:
-    name: Backend - pytest (Python ${{ matrix.python-version }})
+  backend-quality:
+    name: Backend - lint, typecheck & pytest (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
-    defaults:
-      run:
-        working-directory: backend
+        python-version: ["3.12"]
     steps:
       - uses: actions/checkout@v4
 
@@ -33,24 +30,39 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check backend scripts
+
+      - name: Typecheck with mypy
+        run: |
+          cd backend
+          mypy app
 
       - name: Byte-compile check
-        run: python -m compileall app -q
+        run: python -m compileall backend/app -q
 
-      - name: Run API smoke tests
-        run: pytest tests -v
+      - name: Run unit, science & API tests with coverage
+        run: |
+          cd backend
+          pytest tests -v --cov=app --cov-report=term-missing --cov-fail-under=65
 
-      - name: Upload test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pytest-report-${{ matrix.python-version }}
-          path: backend/**/test-results.xml
-          if-no-files-found: ignore
+      - name: Check polarimetric & coordinate invariants on fixtures
+        run: |
+          cd backend
+          python -c "
+          import numpy as np
+          from tests.fixtures.synthetic_scene import build_synthetic_scene
+          sc = build_synthetic_scene()
+          s0 = np.maximum(sc.s0, 1e-6)
+          assert np.all(np.abs(sc.s3) <= sc.dop * s0 + 1e-4)
+          assert np.all(sc.cpr <= (1.0 + sc.dop) / np.maximum(1.0 - sc.dop, 1e-4) + 1e-3)
+          print('Invariants OK')
+          "
 
-  frontend-build:
-    name: Frontend - typecheck & build (Node ${{ matrix.node-version }})
+  frontend-quality:
+    name: Frontend - test, lint, build & bundle check (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -71,8 +83,30 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run unit tests (vitest)
+        run: npm run test
+
+      - name: Lint with eslint
+        run: npm run lint
+
       - name: Typecheck & production build
         run: npm run build
+
+      - name: Check production JS bundle gzip budget
+        run: |
+          node -e "
+          const fs = require('fs');
+          const zlib = require('zlib');
+          const dir = 'dist/assets';
+          const files = fs.readdirSync(dir).filter(f => f.endsWith('.js'));
+          let maxGz = 0;
+          for (const f of files) {
+            const gz = zlib.gzipSync(fs.readFileSync(dir + '/' + f)).length;
+            console.log(f, Math.round(gz / 1024) + ' kB gz');
+            if (gz > maxGz) maxGz = gz;
+          }
+          if (maxGz > 350 * 1024) throw new Error('Largest gzipped JS chunk exceeds 350 kB');
+          "
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -84,7 +118,7 @@ jobs:
   docker-build:
     name: Docker - image build validation
     runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-build]
+    needs: [backend-quality, frontend-quality]
     steps:
       - uses: actions/checkout@v4
 
@@ -95,7 +129,7 @@ jobs:
         with:
           context: ./backend
           push: false
-          tags: vidura-backend:ci
+          tags: lunar-ice-engine-backend:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -104,6 +138,6 @@ jobs:
         with:
           context: ./frontend
           push: false
-          tags: vidura-frontend:ci
+          tags: lunar-ice-engine-frontend:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max

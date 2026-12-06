@@ -1,350 +1,114 @@
-<div align="center">
+# Lunar Ice Engine
 
-# 🌖 Lunar Ice Engine
+A polar prospecting, illumination, hazard, and rover traverse planning workstation built for Lunar South Pole analysis over NASA LOLA topography and NAIF SPICE ephemeris.
 
-### Autonomous Subsurface Lunar Ice Prospector & 3D Solar-Aware Rover Navigation
-**Target Sector: Faustini Crater Permanently Shadowed Region (PSR) · Lunar South Pole (86.80°S, 139.30°E) · Datum: EPSG:3031**
+> **Data Provenance Notice**: Terrain elevation, LOLA shot counts, hillshade, slope, solar/Earth ephemeris, and regional horizon shading in the default `Faustini_F2_DSC` site come from **measured NASA GSFC PGDA LOLA 5 m/px, MIT LOLA 240 m/px, LROC WAC, and NAIF SPICE DE440 products**. No local Chandrayaan-2 DFSAR or LRO Mini-RF Stokes GeoTIFF is bundled in this repository; unless a user provides a geocoded `*_stokes_5m.tif` raster, ice suitability maps display **calibrated LOLA + SPICE topographic cold-trap priors** tagged `data_provenance: "measured_dem_no_sar"`. See [docs/DATA.md](docs/DATA.md) and [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
 
-<br/>
-
-<p align="center">
-  <a href="https://github.com/MoulendraBalaji/lunar-ice-engine/actions/runs/32638279314"><img src="https://img.shields.io/badge/CI%2FCD-Passing%20100%25-00E676?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status" /></a>
-  <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/Backend-FastAPI%200.111-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" /></a>
-  <a href="https://react.dev"><img src="https://img.shields.io/badge/Frontend-React%2018%20%7C%20Three.js-00B0FF?style=for-the-badge&logo=react&logoColor=white" alt="React Three Fiber" /></a>
-  <a href="https://www.python.org"><img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-FFD600?style=for-the-badge&logo=python&logoColor=black" alt="Python" /></a>
-  <a href="https://www.docker.com"><img src="https://img.shields.io/badge/Deployment-Docker%20Compose-2979FF?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F50057?style=for-the-badge" alt="License" /></a>
-</p>
+![Lunar Ice Engine Analysis — Faustini Crater F2](docs/images/faustini_f2_analysis.png)
 
 ---
 
-[Explore Architecture](#-mission-architecture--workflow) •
-[Faustini Traversal Findings](#-real-moon-south-pole-faustini-traversal-findings) •
-[Science Formulations](#-scientific--mathematical-formulations) •
-[Quickstart Guide](#-quickstart--execution-commands) •
-[REST API Specs](#-rest-api-telemetry-reference)
+## Verified Scientific & Engineering Capabilities
+
+- **True Lunar CRS (`MOON_ME`, $R = 1{,}737.4\text{ km}$)**: Reads native raster WKT projections directly via `pyproj` and checks $r(\phi) = 2R\tan(\text{colat}/2)$ (verified $81{,}888.2\text{ m}$ at $87.3^\circ\text{S}$). Site catalog anchored in [`backend/app/data/sites.yaml`](backend/app/data/sites.yaml), defaulting to the 1.1 km doubly-shadowed crater inside Faustini (`87.39S, 82.31E`).
+- **NAIF SPICE DE440 Ephemeris & Multi-Scale Horizon Illumination**: Computes Sun and Earth azimuth/elevation vectors in `MOON_ME_DE440_ME421` (`de440s.bsp`, `moon_pa_de440_200625.bpc`, `moon_de440_250416.tf`, `pck00011.tpc`, `naif0012.tls`). Combines a 5 m/px near-field sub-pixel horizon bank (0–2 km) with spherical LOLA 240 m/px regional horizons (`LDEM_75S_240M.IMG`, 1.8–200 km), polar stereographic meridian convergence, and finite solar disc integration ($R_\odot = 0.2666^\circ$).
+- **MIT LOLA Illumination Validation (`AVGVISIB_85S_060M_201608.IMG`)**:
+  - `Faustini_F2_DSC` (5x5 km AOI): `RMSE = 0.0`, `PSR IoU = 1.0` (`100%` permanently shadowed floor match).
+  - Regional 60x60 km Faustini Crater (`87.3S, 77.0E`, rim + floor at 240 m/px): `RMSE = 0.0387`, Pearson $r = 0.9489$, `PSR IoU = 0.8542` (`30.0%` vs `29.87%` PSR area).
+- **Calibrated Candidate Ice Classifier & Conformal Uncertainty**: Enforces Stokes invariants ($|S_3| \le m S_0$, $\text{CPR} \le \frac{1+m}{1-m}$) and trains a site-grouped (`GroupKFold`) `HistGradientBoostingClassifier` + `IsotonicRegression` calibrator and `P10/P50/P90` split-conformal quantile heads. Mass estimates use regolith bulk density $\rho_{\text{bulk}} \sim \mathcal{N}(1500, 90)\text{ kg/m}^3$ and LCROSS Cabeus wt% priors ($5.6 \pm 2.9\text{ wt\%}$).
+- **Terrain Hazards & Energy/Thermal Rover Pathfinding**: Numba-accelerated 16-neighbour A* with hard segment-slope bounds, any-angle string-pulling smoothing, Barker et al. (2021) LOLA slope uncertainty (`1.5–2.5 deg` sigma conditioned on `ldec` laser return counts), Wh energy integration, sunlit recharge waits, and PSR thermal dwell limits. No silent battery clamping is permitted.
 
 ---
 
-</div>
+## Verified Model Benchmarks (`test_Faustini`, Synthetic Master Set)
 
-## 🌌 Mission Executive Summary
+Evaluated on held-out synthetic split `test_Faustini` (6,000 rows from `lunar_ice_master_training_v1.csv`). Because `lunar_ice_master_training_v1.csv` is synthetic, these numbers measure feature ablation and calibration mechanics rather than ground-truth lunar accuracy.
 
-**Lunar Ice Engine** is an autonomous mission planning platform and interactive 3D WebGL mission control console engineered for lunar south polar prospecting. Operating at the extreme environment of **Faustini Crater ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, the system ingests multi-modal planetary datasets—**ISRO Chandrayaan-2 Dual-Frequency SAR (DFSAR)** hybrid-polarimetry Stokes vectors, **OHRC sub-meter optical imagery**, and **NASA LOLA Digital Elevation Models (DEM)**.
-
-The engine executes real-time polarimetric radar decomposition to pinpoint subsurface water-ice deposits beneath regolith overburden, scans topography for mobility hazards, models grazing solar illumination using 1.4 km horizon ray-marching, and generates energy-optimal 3D traversal trajectories with battery state-of-charge (SoC) management.
-
-```
-┌────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                   LIVE MISSION TELEMETRY SUMMARY                                       │
-├──────────────────────────────────────┬─────────────────────────────────────────────────────────────────┤
-│ Target Coordinates                   │ 86.80° S, 139.30° E (Faustini Crater Floor, South Pole)         │
-│ Coordinate Reference System (CRS)    │ EPSG:3031 (Polar Stereographic South, IAU-2000 Lunar Datum)     │
-│ Radar Ingestion Source               │ ISRO Chandrayaan-2 DFSAR (S-band Hybrid Polarimetric Stokes)    │
-│ Optical & Elevation Resolution       │ Chandrayaan-2 OHRC (0.25 m) & NASA LOLA DEM (5.0 m / pixel)     │
-│ Rover Mobility Ceiling               │ Slope ≤ 10.0° (Regolith traction & tipover safety boundary)     │
-│ Solar State at Epoch                 │ Azimuth: 310.0° | Elevation: 1.5° (Extreme grazing illumination)│
-│ Optimal 3D Traversal Distance        │ 15.30 km (Faustini Rim Landing Zone → Deep PSR Ice Deposit)     │
-│ Estimated Traverse Duration          │ 83h 45m continuous pacing (@ 0.05 m/s base crawl rate)          │
-│ Inverted Subsurface Ice Reserves     │ ~220,000,000 kg estimated crystalline mass (~240,000 m³ volume) │
-└──────────────────────────────────────┴─────────────────────────────────────────────────────────────────┘
-```
+| Model Variant | AUROC | AUPRC | F1 @ 0.5 | Brier | ECE | Hard-Neg FPR |
+|---|---:|---:|---:|---:|---:|---:|
+| Legacy rule (`CPR>1 & DoP<0.13`) | — | — | 0.2018 | — | — | 1.0000 |
+| `radar_only` | 0.9761 | 0.9235 | 0.8457 | 0.04425 | 0.04235 | 0.0814 |
+| `s_band_context` | 0.9892 | 0.9563 | 0.8674 | 0.03080 | 0.01072 | 0.0504 |
+| `full_ls_context` | 0.9973 | 0.9900 | 0.9536 | 0.01312 | 0.00654 | 0.0271 |
+| `topo_prior_only` (no-SAR fallback) | 0.8693 | 0.4673 | 0.0000 | 0.10284 | 0.01305 | 0.0000 |
 
 ---
 
-## 🛰️ Mission Architecture & Workflow
+## Live API Performance & Sample Analysis (`Faustini_F2_DSC`, 1000x1000 px)
 
-The pipeline bridges raw planetary rasters to an interactive, hardware-accelerated 3D operations console:
+Measured locally via `make report` (`scripts/generate_report.py`):
 
-<div align="center">
-  <img src="docs/images/workflow.png" alt="Lunar Ice Engine Architecture Workflow" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(0, 229, 255, 0.15);" />
-</div>
+- **DEM Relief**: `-2895.75 m` to `-2690.30 m`; LOLA interpolated pixels: `91.72%`; slope percentiles (50/80/90/95th): `3.91 / 8.10 / 12.29 / 18.06 deg`.
+- **Default Planned Traverse (`isru_prospector`)**: `739.61 m`, `2h 35m`, max path slope `11.96 deg` (under `15.0 deg` limit), min battery SoC `71.12%` (`1280.24 Wh` above 20% reserve), `52,616` A* nodes expanded (`497.1 ms`, `6,274 B`).
 
-<br/>
+| Endpoint | Mean Latency | Payload Size | Format |
+|---|---:|---:|---|
+| `GET /api/v1/health` | `3.57 ms` | `779 B` | JSON |
+| `GET /api/v1/scene/Faustini_F2_DSC` | `5.03 ms` | `1,541 B` | JSON |
+| `GET /api/v1/ephemeris?site=Faustini_F2_DSC&days=30` | `5.16 ms` | `5,071 B` | JSON |
+| `GET /api/v1/terrain/height?site=Faustini_F2_DSC&stride=2` | `38.56 ms` | `500,000 B` | `uint16` raw buffer |
+| `GET /api/v1/terrain/layers?site=Faustini_F2_DSC&stride=2` | `62.07 ms` | `558,464 B` | RGBA PNG |
+| `GET /api/v1/terrain/exposure?site=Faustini_F2_DSC&stride=2` | `86.70 ms` | `322 B` | Gray PNG |
+| `GET /api/v1/ice/probability?site=Faustini_F2_DSC` | `30.25 ms` | `460,549 B` | GeoJSON |
+| `GET /api/v1/hazards/landing-zones?site=Faustini_F2_DSC` | `1,186.36 ms` | `233,565 B` | GeoJSON |
+| `POST /api/v1/plan` | `497.13 ms` | `6,274 B` | JSON + GeoJSON |
 
-### 🔄 Multi-Stage Data Pipeline
+*(Deprecated `/api/*` aliases remain active for one release with `Deprecation: true` and `X-API-Warn` response headers.)*
 
-```
-┌─────────────────────────┐     ┌──────────────────────────┐     ┌─────────────────────────┐
-│  ISRO Chandrayaan-2     │     │  NASA LRO / LOLA         │     │  ISRO Chandrayaan-2     │
-│  DFSAR S-Band Stokes    │     │  South Polar 5m DEM      │     │  OHRC Optical Context   │
-│  [S0, S1, S2, S3]       │     │  [ldem_87s_faustini.tif] │     │  [ch2_ohrc_faustini.tif]│
-└───────────┬─────────────┘     └────────────┬─────────────┘     └────────────┬────────────┘
-            │                                │                                │
-            └───────────────────────┬────────┴────────────────────────────────┘
-                                    ▼
-                     ┌─────────────────────────────┐
-                     │ 01. Ingestion & CRS Engine  │
-                     │  app/core/ingest.py         │
-                     │  EPSG:3031 · Bilinear Grid  │
-                     └──────────────┬──────────────┘
-                                    │
-       ┌────────────────────────────┼────────────────────────────┐
-       ▼                            ▼                            ▼
-┌──────────────────────────┐ ┌──────────────────────────┐ ┌──────────────────────────┐
-│ 02. Polarimetry Ice Core │ │ 03. Terrain & Hazard     │ │ 04. Horizon Solar Model  │
-│  CPR = (S0 - S3)/(S0+S3) │ │  DEM Gradient Slopes     │ │  ENU Solar Vector        │
-│  DoP = sqrt(ΣS²)/S0      │ │  Mobility Mask (<10°)    │ │  1.4 km Ray-March Shadow │
-│  Volumetric Mass & Depth │ │  Landing Zone Corridor   │ │  Surface Exposure [0-1]  │
-└─────────────┬────────────┘ └────────────┬─────────────┘ └────────────┬─────────────┘
-              │                           │                            │
-              └───────────────────┬───────┴────────────────────────────┘
-                                  ▼
-                     ┌─────────────────────────────┐
-                     │ 05. 3D Solar-Aware A* Plan  │
-                     │  min J(u,v) = d3D + s² + sol│
-                     │  Battery SoC & Kinematics   │
-                     └──────────────┬──────────────┘
-                                    ▼
-                     ┌─────────────────────────────┐
-                     │ 06. FastAPI REST Dispatcher │
-                     │  /api/polarimetry/ice-target│
-                     │  /api/hazards/landing-zones │
-                     │  /api/pathfinder/plan       │
-                     └──────────────┬──────────────┘
-                                    ▼
-                     ┌─────────────────────────────┐
-                     │ 07. 3D WebGL Mission Control│
-                     │  Three.js Dynamic Shaders   │
-                     │  Real-time Telemetry HUD    │
-                     │  Interactive Parameter Loop │
-                     └─────────────────────────────┘
+---
+
+## Quickstart
+
+### 1. Fetch Real NASA LOLA & NAIF SPICE Data
+```bash
+python scripts/fetch_real_data.py --selftest
+python scripts/fetch_real_data.py --all-default
 ```
 
----
-
-## 📍 Real Moon South Pole: Faustini Traversal Findings
-
-Using real topographic data from the **Faustini Crater sector ($86.80^\circ\text{S}, 139.30^\circ\text{E}$)**, the navigation engine computed the optimal traversal corridor from an illuminated landing site on the high crater rim down through steep terrain into the permanently shadowed core:
-
-<div align="center">
-  <img src="docs/images/lunar_south_pole_path.png" alt="Real Moon South Pole Faustini Traversal Results" width="100%" style="border-radius: 12px; box-shadow: 0 8px 32px rgba(255, 215, 0, 0.15);" />
-</div>
-
-<br/>
-
-### 🔬 Key Scientific & Navigation Insights
-
-| Analysis Pillar | Ground Finding & Model Behavior |
-| :--- | :--- |
-| **🛰️ Polarimetric Signature** | **$\text{CPR} = 1.42$, $\text{DoP} = 0.08$** detected inside the central cold trap. High circular polarization ratio paired with low degree of polarization confirms **subsurface coherent backscatter (volume scattering in pure crystalline water ice)** rather than surface roughness. |
-| **⚡ Solar Shadow Avoidance** | The solar ray-marcher accounts for the ultra-low **$1.5^\circ$ grazing sun angle**, directing the rover along lit ridges as long as possible before making the necessary descent into the dark PSR, preserving battery buffer. |
-| **📐 Slope & Cliff Containment** | Maximum slope along the entire $15.30\text{ km}$ traverse is **$9.93^\circ$**, successfully avoiding cliffs ($|\Delta z| > 0.72 \cdot \text{step}$) and respecting the $10.0^\circ$ rover stability limit. |
-| **🔋 Battery SoC Integration** | Kinetic power modeling accounts for battery drain during uphill climbs ($d\text{SoC}/dt \propto 1 + 2.2 \cdot \text{climb}$) and solar panel recharge in illuminated zones, ensuring mission survivability. |
-
----
-
-## 🧮 Scientific & Mathematical Formulations
-
-### 1. Radar Polarimetry & Subsurface Ice Inversion
-From the Chandrayaan-2 DFSAR Stokes 4-vector $\mathbf{S} = [S_0, S_1, S_2, S_3]^T$:
-
-$$\text{CPR} = \frac{S_0 - S_3}{S_0 + S_3}, \quad \text{DoP} = \frac{\sqrt{S_1^2 + S_2^2 + S_3^2}}{S_0}$$
-
-$$\text{Ice Detection Condition} \iff \left(\text{CPR} \ge \tau_{\text{CPR}}\right) \land \left(\text{DoP} \le \tau_{\text{DoP}}\right) \land \left(S_0 \ge \mu_{S_0} - 1.5\sigma_{S_0}\right)$$
-
-Estimated Volumetric Mass:
-$$M_{\text{ice}} = A_{\text{cluster}} \times d_{\text{pen}} \times f_{\text{fill}} \times \rho_{\text{ice}} \quad (\text{where } \rho_{\text{ice}} = 917.0\text{ kg/m}^3, \, d_{\text{pen}} \le 5.0\text{ m})$$
-
----
-
-### 2. Grazing Horizon Ray-Marching Solar Model
-Sub-solar direction vector $\vec{s}_{\text{ENU}}$ for sun azimuth $\alpha$ and elevation $\beta$:
-
-$$\vec{s}_{\text{ENU}} = \begin{bmatrix} \sin\alpha \cos\beta \\ \cos\alpha \cos\beta \\ \sin\beta \end{bmatrix}$$
-
-For every cell $(x, y)$, a ray marches towards the sun up to horizon distance $R_{\text{max}} = 1.4\text{ km}$:
-
-$$\text{Horizon Test}(x, y) = \max_{r \in [1, R_{\text{max}}]} \left( \arctan\left(\frac{z(x + r s_x, y + r s_y) - z(x,y)}{r \cdot \Delta p}\right) \right) < \beta$$
-
-$$\text{Exposure}(x, y) = \begin{cases} \max(0, \hat{n}(x,y) \cdot \vec{s}_{\text{ENU}}) & \text{if unshadowed} \\ 0.0 & \text{if in topographic shadow} \end{cases}$$
-
----
-
-### 3. 3D Solar-Aware Weighted A* Cost Function
-Between adjacent DEM nodes $u$ and $v$:
-
-$$J(u, v) = w_1 \cdot d_{3D}(u, v) + w_2 \cdot \left(\theta_{\text{slope}}(u, v)\right)^2 + w_3 \cdot \left(1.0 - \text{Exposure}(v)\right)$$
-
-$$\text{Heuristic: } h(v) = w_1 \cdot \|p_v - p_{\text{goal}}\|_2$$
-
-$$\text{Hard Traversal Guard: } \theta_{\text{slope}}(u, v) \le 10.0^\circ \quad \land \quad |z(v) - z(u)| \le 0.72 \cdot \Delta p$$
-
----
-
-## 💻 Quickstart & Execution Commands
-
-### Prerequisites
-- **Python**: `3.11` or higher
-- **Node.js**: `20.x` or `22.x` (`npm`)
-- *(Optional)* **Docker & Docker Compose**
-
----
-
-### 🚀 Running Locally (Development Mode)
-
-#### Terminal 1: Launch Backend Engine (FastAPI)
-```powershell
-# Navigate to backend directory
+### 2. Run Backend & Quality Checks
+```bash
 cd backend
-
-# Create & activate Python virtual environment
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1   # On Linux/macOS: source .venv/bin/activate
-
-# Install scientific & API dependencies
-pip install --upgrade pip
-pip install -r requirements.txt -r requirements-dev.txt
-
-# Start FastAPI server with live reloading
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-- 📡 **REST API**: `http://localhost:8000`
-- 📖 **Interactive Swagger UI**: `http://localhost:8000/docs`
-- 🩺 **System Health**: `http://localhost:8000/api/health`
+Run checks from repository root:
+```bash
+ruff check backend scripts
+cd backend && mypy app && pytest tests -v --cov=app
+python scripts/validate_illumination_mit.py
+python scripts/generate_report.py
+```
 
----
-
-#### Terminal 2: Launch 3D Mission Console (React + Three.js + Vite)
-```powershell
-# Navigate to frontend directory
+### 3. Run Frontend & Tests
+```bash
 cd frontend
-
-# Install Node dependencies
-npm install
-
-# Start Vite dev server with Hot Module Replacement (HMR)
+npm ci
+npm run test
+npm run lint
+npm run build
 npm run dev
 ```
-- 🖥️ **Mission Control Console**: `http://localhost:5173`
 
----
-
-### 🐳 Running with Docker Compose (Single Command)
-
+### 4. Docker Compose
 ```bash
-# Build and orchestrate both services in isolated containers
-docker-compose up --build
-```
-- **Frontend UI**: `http://localhost:5173`
-- **Backend API**: `http://localhost:8000`
-- **Swagger Docs**: `http://localhost:8000/docs`
-
-To stop: `docker-compose down`
-
----
-
-## 📡 REST API Telemetry Reference
-
-```text
-GET  /api/health
-└── Returns operational health, dataset status, and CRS configuration.
-
-GET  /api/polarimetry/ice-targets?cpr_threshold=1.0&dop_threshold=0.13
-└── Returns GeoJSON FeatureCollection of candidate water-ice deposits with volume, mass, and coordinates.
-
-GET  /api/polarimetry/stokes-stats
-└── Returns min/max/mean/std statistics for S0-S3, CPR, and DoP.
-
-GET  /api/hazards/landing-zones?max_slope_deg=10.0&search_radius_m=2000.0
-└── Returns ranked safe landing corridors scored by slope flatness, ice proximity, and solar illumination.
-
-GET  /api/hazards/terrain?downsample=2&include_texture=true
-└── Returns downsampled elevation grid, slope map, surface normals, and OHRC texture for 3D WebGL rendering.
-
-POST /api/pathfinder/plan
-└── Computes 3D A* traversal.
-    Request Body:
-    {
-      "start": {"x": 2334.5, "y": 2244.9},
-      "target": {"x": 1077.6, "y": 1022.8},
-      "w1_distance": 1.0,
-      "w2_slope": 0.35,
-      "w3_solar": 0.55,
-      "max_slope_deg": 10.0,
-      "sun_azimuth_deg": 310.0,
-      "sun_elevation_deg": 1.5
-    }
+docker compose up --build
 ```
 
 ---
 
-## 🧪 Testing & Validation Suite
+## Architecture & Documentation
 
-```powershell
-# 1. Execute backend pytest suite (unit, polarimetry, hazard & pathfinding tests)
-cd backend
-pytest tests -v
-
-# 2. Execute frontend TypeScript typecheck & production bundle build
-cd ../frontend
-npm run build
-
-# 3. Regenerate workflow and scientific Moon South Pole visualization figures
-cd ..
-python scripts/generate_workflow_assets.py
-python scripts/generate_path_visualization.py
-```
+- **Science, Equations & Constants**: [`docs/SCIENCE.md`](docs/SCIENCE.md)
+- **ML Model Card & Limitations**: [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)
+- **Dataset Manifest & Sources**: [`docs/DATA.md`](docs/DATA.md) and [`data/manifest.yaml`](data/manifest.yaml)
+- **Before/After Audit Changelog**: [`CHANGELOG.md`](CHANGELOG.md)
 
 ---
 
-## 🗂️ Project Directory Structure
+## Open Questions
 
-```text
-lunar-ice-engine/
-├── .github/
-│   └── workflows/
-│       ├── ci.yml                 # Pytest, typecheck, production build, & Docker CI
-│       └── deploy.yml             # CD container registry deployment
-├── backend/
-│   ├── app/
-│   │   ├── api/                   # FastAPI route endpoints (polarimetry, hazards, pathfinder)
-│   │   ├── core/                  # Ingestion, polarimetry, hazards, solar_model, pathfinder
-│   │   ├── schemas/               # Pydantic schema validation definitions
-│   │   ├── utils/                 # Dataset generation & geospatial math
-│   │   ├── config.py              # Mission constants, CRS, & science parameters
-│   │   └── main.py                # Application entrypoint & CORS middleware
-│   ├── tests/
-│   │   └── test_api.py            # API smoke & integration tests
-│   ├── pytest.ini
-│   ├── requirements.txt           # Core runtime dependencies
-│   ├── requirements-dev.txt       # Testing & CI dependencies
-│   └── Dockerfile
-├── frontend/
-│   ├── src/
-│   │   ├── components/            # ControlSidebar, TelemetryHUD, TraversalChart, Header
-│   │   ├── hooks/                 # Rover animation & playback hooks
-│   │   ├── map/                   # Three.js / React Three Fiber LunarMap & custom shaders
-│   │   ├── services/              # Axios API service client
-│   │   ├── types/                 # TypeScript interfaces
-│   │   ├── App.tsx                # Main Mission Console layout
-│   │   └── main.tsx
-│   ├── public/textures/           # Lunar South Pole basemaps
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── Dockerfile
-├── docs/
-│   ├── images/
-│   │   ├── workflow.png           # System architecture workflow diagram
-│   │   └── lunar_south_pole_path.png # Moon South Pole Faustini path visualization
-│   └── workflow.drawio            # Editable diagrams.net workflow diagram
-├── scripts/
-│   ├── generate_workflow_assets.py # Workflow diagram & PNG generator
-│   └── generate_path_visualization.py # Scientific map & telemetry figure generator
-├── docker-compose.yml             # Full stack container orchestration
-├── LICENSE                        # MIT License
-└── README.md                      # Comprehensive mission documentation
-```
+The following external products or hardware constants cannot be auto-fetched or independently verified from open metadata in this workspace and require external credentials, manual product selection, or hardware specification sheets:
 
----
-
-## 📜 Scientific Acknowledgments & Data Sources
-- **ISRO (Indian Space Research Organisation)**: Chandrayaan-2 Dual-Frequency Synthetic Aperture Radar (DFSAR) and Optical High Resolution Camera (OHRC).
-- **NASA / Goddard Space Flight Center**: Lunar Reconnaissance Orbiter (LRO) LOLA Science Team.
-- **USGS Astrogeology**: Lunar South Pole Polar Stereographic Coordinate Reference Systems.
-
----
-
-<div align="center">
-  <sub>Engineered for autonomous planetary prospecting · MIT License · 2026 Moulendra Balaji</sub>
-</div>
+1. **Chandrayaan-2 DFSAR Local Cubes**: Pre-geocoded 4-band L/S-band Stokes GeoTIFFs (`S0, S1, S2, S3`) for `Faustini_F2_DSC` are hosted behind ISSDC PRADAN registration (`https://pradan.issdc.gov.in/ch2/`) and require user credentials plus calibrated level-2 polarimetric geocoding (`backend/data/real/{site_id}/{site_id}_stokes_5m.tif`).
+2. **PDS ODE Mini-RF, Diviner, & ShadowCam Local Crops**: Individual orbital stamp selection and map projection for Mini-RF `S1-S4`, Diviner rock abundance / $T_{\max}$, and ShadowCam optical PSR images require interactive PDS Orbital Data Explorer queries (`https://ode.rsl.wustl.edu/moon/`, `https://pds.shadowcam.im-ldi.com/`).
+3. **Engineering Rover Parameters Marked `TODO(verify)`**: Publicly verifiable Chandrayaan-2 Pragyan parameters (`27 kg` mass, `0.01 m/s` speed, `50 W` solar array) are sourced in [`backend/app/data/rovers.yaml`](backend/app/data/rovers.yaml); detailed subsystem values (exact wheel radius, BLDC drivetrain efficiency, PSR heater draw, survival electronics minimum temperature, and `isru_prospector` reference chassis specs) remain tagged `TODO(verify)` and are surfaced as assumption notices in the UI.
+4. **Secondary AOI Full Downloads**: High-resolution 10x10 km PGDA LOLA `5 m` windows for secondary sites (`Faustini`, `Shackleton`, `Shoemaker`, etc.) can be pulled on demand via `python scripts/fetch_real_data.py --site <SITE_ID>`; only `Faustini_F2_DSC` is pre-cached locally to keep workspace size bounded.
