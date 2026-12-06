@@ -53,11 +53,15 @@ jobs:
           cd backend
           python -c "
           import numpy as np
+          from app.core.polarimetry import validate_stokes_invariants
           from tests.fixtures.synthetic_scene import build_synthetic_scene
           sc = build_synthetic_scene()
-          s0 = np.maximum(sc.s0, 1e-6)
-          assert np.all(np.abs(sc.s3) <= sc.dop * s0 + 1e-4)
-          assert np.all(sc.cpr <= (1.0 + sc.dop) / np.maximum(1.0 - sc.dop, 1e-4) + 1e-3)
+          assert sc.stokes is not None
+          inv = validate_stokes_invariants(sc.stokes)
+          assert inv['invalid_pixels'] == 0
+          s0 = np.maximum(sc.stokes[0], 1e-6)
+          assert np.all(np.abs(sc.stokes[3]) <= inv['dop'] * s0 + 1e-4)
+          assert np.all(inv['cpr'] <= (1.0 + inv['dop']) / np.maximum(1.0 - inv['dop'], 1e-4) + 1e-3)
           print('Invariants OK')
           "
 
