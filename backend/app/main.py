@@ -14,7 +14,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app import config
 from app.api import hazards, pathfinder, polarimetry, v1
-from app.core import analysis, ingest
+from app.core import ingest
 from app.core.logging_utils import configure_logging, new_request_id, problem_response
 from app.schemas.schemas import HealthResponse
 
@@ -24,11 +24,10 @@ log = structlog.get_logger("lunar_ice_engine")
 
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Load default Scene and warm up caches at startup (no per-request disk probing)."""
+    """Load default Scene quickly at startup; horizon banks warm lazily on demand."""
     config.ensure_data_directories()
     try:
         scene = ingest.get_scene(config.DEFAULT_SITE_ID)
-        analysis.get_horizon_bank(scene)
         log.info(
             "scene_loaded",
             site_id=scene.site_id,

@@ -75,7 +75,7 @@ export const useMissionStore = create<MissionState>((set) => ({
   cprThreshold: 1.0,
   dopThreshold: 0.13,
   probThreshold: 0.45,
-  maxSlopeDeg: 12.0,
+  maxSlopeDeg: 15.0,
   searchRadiusM: 2500.0,
 
   w1Distance: 1.0,

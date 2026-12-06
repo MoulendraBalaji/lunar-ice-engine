@@ -20,6 +20,9 @@ export default function RoutePanel({
 }: RoutePanelProps) {
   const roverId = useMissionStore((s) => s.roverId);
   const setRoverId = useMissionStore((s) => s.setRoverId);
+  const setMaxSlopeDeg = useMissionStore((s) => s.setMaxSlopeDeg);
+  const selectLandingZone = useMissionStore((s) => s.selectLandingZone);
+  const selectIceTarget = useMissionStore((s) => s.selectIceTarget);
   const epochUtc = useMissionStore((s) => s.epochUtc);
   const setEpochUtc = useMissionStore((s) => s.setEpochUtc);
   const manualSunOverride = useMissionStore((s) => s.manualSunOverride);
@@ -83,7 +86,12 @@ export default function RoutePanel({
             <select
               aria-label="Rover Preset"
               value={roverId}
-              onChange={(e) => setRoverId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setRoverId(nextId);
+                const r = rovers.find((item) => item.rover_id === nextId);
+                if (r) setMaxSlopeDeg(r.max_slope_deg);
+              }}
               className="w-full bg-regolith-bg text-regolith-ink border border-white/15 rounded px-2.5 py-1.5 text-xs"
             >
               {rovers.map((r) => (
@@ -334,8 +342,22 @@ export default function RoutePanel({
           </div>
         )}
         {planError && (
-          <div className="rounded border border-hazard/50 bg-hazard/10 p-3 text-xs text-hazard">
-            {planError}
+          <div className="rounded border border-hazard/50 bg-hazard/10 p-3 text-xs text-hazard space-y-2">
+            <div>{planError}</div>
+            <button
+              type="button"
+              onClick={() => {
+                selectLandingZone(null);
+                selectIceTarget(null);
+                setCustomStart(null);
+                setCustomGoal(null);
+                setMaxSlopeDeg(Math.max(activeRover?.max_slope_deg ?? 15.0, 15.0));
+                setTimeout(onCalculatePlan, 180);
+              }}
+              className="px-2.5 py-1 rounded border border-white/20 bg-regolith-bg text-regolith-ink hover:bg-white/10"
+            >
+              Auto-Select Reachable Route (15° Limit)
+            </button>
           </div>
         )}
       </div>

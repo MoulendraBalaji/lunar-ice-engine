@@ -230,7 +230,7 @@ def load_real_scene(site_id: str | None = None) -> Scene:
 
 def load_synthetic_fixture_scene(site_id: str | None = None) -> Scene:
     """Explicitly build an in-memory synthetic test fixture (labelled synthetic)."""
-    from tests.fixtures.synthetic_scene import build_synthetic_scene
+    from app.core.synthetic_fallback import build_synthetic_scene
 
     return build_synthetic_scene(site_id=site_id)
 

@@ -112,7 +112,7 @@ CORS_ALLOW_ORIGINS: list[str] = [
 
 
 def ensure_data_directories() -> None:
-    """Create the data directory tree if any level is missing."""
+    """Create writable data directories if missing (tolerates read-only/root mounts)."""
     for directory in (
         DATA_DIR,
         REAL_DIR,
@@ -124,4 +124,7 @@ def ensure_data_directories() -> None:
         DFSAR_DIR,
         OHRC_DIR,
     ):
-        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue

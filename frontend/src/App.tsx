@@ -15,15 +15,7 @@ const GlobeIntro = lazy(() => import('./components/GlobeIntro'));
 
 export default function App() {
   const siteId = useMissionStore((s) => s.siteId);
-  const roverId = useMissionStore((s) => s.roverId);
-  const epochUtc = useMissionStore((s) => s.epochUtc);
   const manualSunOverride = useMissionStore((s) => s.manualSunOverride);
-  const sunAzimuth = useMissionStore((s) => s.sunAzimuth);
-  const sunElevation = useMissionStore((s) => s.sunElevation);
-  const w1Distance = useMissionStore((s) => s.w1Distance);
-  const w2Slope = useMissionStore((s) => s.w2Slope);
-  const w3Solar = useMissionStore((s) => s.w3Solar);
-  const allowRechargeWaits = useMissionStore((s) => s.allowRechargeWaits);
   const selectedIceTargetId = useMissionStore((s) => s.selectedIceTargetId);
   const selectedLandingZoneId = useMissionStore((s) => s.selectedLandingZoneId);
   const customStart = useMissionStore((s) => s.customStart);
@@ -114,21 +106,27 @@ export default function App() {
   } = useRoverAnimation({ waypoints, initialSpeed: 25 });
 
   const handleCalculatePlan = () => {
+    const st = useMissionStore.getState();
+    const curZones = landingZonesQuery.data?.zones ?? [];
+    const curTargets = iceQuery.data?.targets ?? [];
+    const selZone = curZones.find((z) => z.id === st.selectedLandingZoneId);
+    const selTarget = curTargets.find((t) => t.id === st.selectedIceTargetId);
+
     planMutation.mutate({
-      site: siteId,
-      rover_id: roverId,
-      start: customStart ?? selectedLandingZone?.center,
-      target: customGoal ?? selectedIceTarget?.center,
-      w1_distance: w1Distance,
-      w2_slope: w2Slope,
-      w3_solar: w3Solar,
-      max_slope_deg: debounced.maxSlopeDeg,
-      cpr_threshold: debounced.cprThreshold,
-      dop_threshold: debounced.dopThreshold,
-      epoch_utc: manualSunOverride ? undefined : epochUtc,
-      sun_azimuth_deg: manualSunOverride ? sunAzimuth : undefined,
-      sun_elevation_deg: manualSunOverride ? sunElevation : undefined,
-      allow_recharge_waits: allowRechargeWaits,
+      site: st.siteId,
+      rover_id: st.roverId,
+      start: st.customStart ?? (st.selectedLandingZoneId !== null ? selZone?.center : undefined),
+      target: st.customGoal ?? (st.selectedIceTargetId !== null ? selTarget?.center : undefined),
+      w1_distance: st.w1Distance,
+      w2_slope: st.w2Slope,
+      w3_solar: st.w3Solar,
+      max_slope_deg: st.maxSlopeDeg,
+      cpr_threshold: st.cprThreshold,
+      dop_threshold: st.dopThreshold,
+      epoch_utc: st.manualSunOverride ? undefined : st.epochUtc,
+      sun_azimuth_deg: st.manualSunOverride ? st.sunAzimuth : undefined,
+      sun_elevation_deg: st.manualSunOverride ? st.sunElevation : undefined,
+      allow_recharge_waits: st.allowRechargeWaits,
     });
   };
 

@@ -90,8 +90,11 @@ def get_horizon_bank(scene: Scene) -> np.ndarray:
             step_m=max(scene.pixel_size_m, 10.0),
         )
         if scene.dem_provenance == "measured":
-            near_disk_path.parent.mkdir(parents=True, exist_ok=True)
-            np.save(near_disk_path, near_bank)
+            try:
+                near_disk_path.parent.mkdir(parents=True, exist_ok=True)
+                np.save(near_disk_path, near_bank)
+            except OSError:
+                pass
 
     if scene.dem_provenance == "measured":
         far_coarse = solar_model.compute_far_field_horizon_coarse(
@@ -102,8 +105,11 @@ def get_horizon_bank(scene: Scene) -> np.ndarray:
             max_range_m=200_000.0,
         )
         bank = solar_model.merge_near_and_far_bank(near_bank, far_coarse)
-        disk_path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(disk_path, bank)
+        try:
+            disk_path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(disk_path, bank)
+        except OSError:
+            pass
     else:
         bank = near_bank
     _horizon_cache.set(key, bank)
@@ -134,17 +140,20 @@ def get_site_ephemeris(scene: Scene) -> dict[str, Any]:
     series = solar_model.build_ephemeris_series(
         scene.site_lat_deg, scene.site_lon_deg, start_year=2026, end_year=2030, step_hours=6.0
     )
-    disk_path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        disk_path,
-        epochs_unix=series["epochs_unix"],
-        sun_az_deg=series["sun_az_deg"],
-        sun_el_deg=series["sun_el_deg"],
-        earth_az_deg=series["earth_az_deg"],
-        earth_el_deg=series["earth_el_deg"],
-        step_hours=np.array(series["step_hours"]),
-        source=np.array(series["source"]),
-    )
+    try:
+        disk_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(
+            disk_path,
+            epochs_unix=series["epochs_unix"],
+            sun_az_deg=series["sun_az_deg"],
+            sun_el_deg=series["sun_el_deg"],
+            earth_az_deg=series["earth_az_deg"],
+            earth_el_deg=series["earth_el_deg"],
+            step_hours=np.array(series["step_hours"]),
+            source=np.array(series["source"]),
+        )
+    except OSError:
+        pass
     _ephem_cache.set(key, series)
     return series
 

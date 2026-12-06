@@ -3,7 +3,9 @@ FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HOME=/home/lunar \
+    NUMBA_CACHE_DIR=/tmp/numba_cache
 
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -17,7 +19,9 @@ FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    HOME=/home/lunar \
+    NUMBA_CACHE_DIR=/tmp/numba_cache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libexpat1 \
