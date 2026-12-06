@@ -1,0 +1,14 @@
+{
+  "source": "LROC WAC South Pole Mosaic (PIA13523, 600 km span)",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/LRO_WAC_South_Pole_Mosaic.jpg",
+  "catalog_url": "https://photojournal.jpl.nasa.gov/catalog/PIA13523",
+  "licence": "Public Domain (NASA / GSFC / Arizona State University)",
+  "width_px": 6082,
+  "height_px": 6082,
+  "sha256": "b1ecf923bd997db1dc7534bbfe45d2dc167e86283dc0146df0afbb2709a0c853",
+  "crs_proj4": "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +x_0=0 +y_0=0 +R=1737400 +units=m +no_defs",
+  "span_m": 600000.0,
+  "lon0_bearing_deg": 180.0,
+  "notes": "PIA13523 LROC WAC 600 km south-polar stereographic mosaic (prime meridian down).",
+  "web_optimized_px": 1200
+}

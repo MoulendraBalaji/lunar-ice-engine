@@ -6,104 +6,148 @@ interface UseRoverAnimationProps {
   initialSpeed?: number;
 }
 
+/**
+ * Drives rover playback on simulation elapsed time using refs so the 3D scene
+ * interpolates smoothly along the polyline at 60 fps while React HUD / Recharts
+ * state updates are throttled to ~10 Hz (fixing audit F-02).
+ */
 export function useRoverAnimation({
   waypoints,
-  initialSpeed = 5,
+  initialSpeed = 25,
 }: UseRoverAnimationProps) {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(initialSpeed);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [progress, setProgress] = useState<number>(0);
 
-  const requestRef = useRef<number>();
-  const lastTimeRef = useRef<number>();
+  const simTimeRef = useRef<number>(0);
+  const isPlayingRef = useRef<boolean>(false);
+  const speedRef = useRef<number>(initialSpeed);
+  const waypointsRef = useRef<Waypoint[]>(waypoints);
+  const lastFrameRef = useRef<number | null>(null);
+  const lastUiPublishRef = useRef<number>(0);
+  const rafRef = useRef<number>();
 
-  const totalWaypoints = waypoints.length;
+  waypointsRef.current = waypoints;
+  speedRef.current = playbackSpeed;
+  isPlayingRef.current = isPlaying;
 
-  const currentWaypoint: Waypoint | null =
-    totalWaypoints > 0 ? waypoints[Math.min(currentIndex, totalWaypoints - 1)] : null;
+  const totalDuration =
+    waypoints.length > 0 ? Math.max(waypoints[waypoints.length - 1].elapsed_s, 1) : 1;
+
+  const findIndexAtTime = useCallback((t: number): number => {
+    const wps = waypointsRef.current;
+    if (wps.length === 0) return 0;
+    if (t <= 0) return 0;
+    const last = wps.length - 1;
+    if (t >= wps[last].elapsed_s) return last;
+    let lo = 0;
+    let hi = last;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (wps[mid].elapsed_s <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }, []);
 
   const play = useCallback(() => {
-    if (totalWaypoints === 0) return;
-    if (currentIndex >= totalWaypoints - 1) {
+    const wps = waypointsRef.current;
+    if (wps.length < 2) return;
+    const endT = wps[wps.length - 1].elapsed_s;
+    if (simTimeRef.current >= endT) {
+      simTimeRef.current = 0;
       setCurrentIndex(0);
+      setProgress(0);
     }
     setIsPlaying(true);
-  }, [totalWaypoints, currentIndex]);
-
-  const pause = useCallback(() => {
-    setIsPlaying(false);
   }, []);
+
+  const pause = useCallback(() => setIsPlaying(false), []);
 
   const reset = useCallback(() => {
     setIsPlaying(false);
+    simTimeRef.current = 0;
     setCurrentIndex(0);
     setProgress(0);
   }, []);
 
-  const seek = useCallback(
-    (index: number) => {
-      const clamped = Math.max(0, Math.min(index, totalWaypoints - 1));
-      setCurrentIndex(clamped);
-      setProgress(totalWaypoints > 1 ? clamped / (totalWaypoints - 1) : 0);
-    },
-    [totalWaypoints]
-  );
+  const seek = useCallback((index: number) => {
+    const wps = waypointsRef.current;
+    if (wps.length === 0) return;
+    const clamped = Math.max(0, Math.min(index, wps.length - 1));
+    simTimeRef.current = wps[clamped].elapsed_s;
+    setCurrentIndex(clamped);
+    const dur = Math.max(wps[wps.length - 1].elapsed_s, 1);
+    setProgress(simTimeRef.current / dur);
+  }, []);
 
   const seekProgress = useCallback(
     (p: number) => {
+      const wps = waypointsRef.current;
+      if (wps.length === 0) return;
       const clampedP = Math.max(0, Math.min(1, p));
-      const targetIdx = Math.round(clampedP * (totalWaypoints - 1));
-      seek(targetIdx);
+      const dur = Math.max(wps[wps.length - 1].elapsed_s, 1);
+      simTimeRef.current = clampedP * dur;
+      setCurrentIndex(findIndexAtTime(simTimeRef.current));
+      setProgress(clampedP);
     },
-    [seek, totalWaypoints]
+    [findIndexAtTime]
   );
 
-  // Animation loop
   useEffect(() => {
-    if (!isPlaying || totalWaypoints < 2) return;
+    if (!isPlaying || waypoints.length < 2) {
+      lastFrameRef.current = null;
+      return;
+    }
 
-    let subIndex = currentIndex;
+    const tick = (now: number) => {
+      if (lastFrameRef.current !== null) {
+        const dtWall = Math.min((now - lastFrameRef.current) / 1000, 0.1);
+        // Scale multiplier: 1x = 10 sim-seconds per wall-second so multi-hour lunar traverses scrub smoothly
+        simTimeRef.current += dtWall * speedRef.current * 10.0;
+        const wps = waypointsRef.current;
+        const dur = Math.max(wps[wps.length - 1].elapsed_s, 1);
 
-    const animate = (time: number) => {
-      if (lastTimeRef.current !== undefined) {
-        const delta = (time - lastTimeRef.current) / 1000;
-        // Step waypoints based on delta and speed multiplier
-        const step = delta * playbackSpeed * 4;
-        subIndex += step;
-
-        if (subIndex >= totalWaypoints - 1) {
-          setCurrentIndex(totalWaypoints - 1);
+        if (simTimeRef.current >= dur) {
+          simTimeRef.current = dur;
+          setCurrentIndex(wps.length - 1);
           setProgress(1);
           setIsPlaying(false);
           return;
         }
 
-        const nextIdx = Math.floor(subIndex);
-        setCurrentIndex(nextIdx);
-        setProgress(nextIdx / (totalWaypoints - 1));
+        // Throttle React state updates to ~10 Hz (100 ms) so Recharts never stutters
+        if (now - lastUiPublishRef.current >= 100) {
+          lastUiPublishRef.current = now;
+          setCurrentIndex(findIndexAtTime(simTimeRef.current));
+          setProgress(simTimeRef.current / dur);
+        }
       }
-
-      lastTimeRef.current = time;
-      requestRef.current = requestAnimationFrame(animate);
+      lastFrameRef.current = now;
+      rafRef.current = requestAnimationFrame(tick);
     };
 
-    lastTimeRef.current = performance.now();
-    requestRef.current = requestAnimationFrame(animate);
-
+    lastFrameRef.current = performance.now();
+    rafRef.current = requestAnimationFrame(tick);
     return () => {
-      if (requestRef.current) {
-        cancelAnimationFrame(requestRef.current);
-      }
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, totalWaypoints, playbackSpeed]);
+  }, [isPlaying, waypoints.length, findIndexAtTime]);
+
+  const currentWaypoint: Waypoint | null =
+    waypoints.length > 0 ? waypoints[Math.min(currentIndex, waypoints.length - 1)] : null;
 
   return {
     isPlaying,
     playbackSpeed,
     currentIndex,
     progress,
+    totalDuration,
     currentWaypoint,
+    simTimeRef,
+    isPlayingRef,
+    speedRef,
     play,
     pause,
     reset,

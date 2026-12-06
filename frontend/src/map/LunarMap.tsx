@@ -1,434 +1,673 @@
-import React, { useMemo, useRef, useEffect } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Stars, Line, Html } from '@react-three/drei';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
+import { Line, OrbitControls, PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
 import {
+  BinaryHeightData,
+  Coordinate2D,
+  EphemerisArcPoint,
   IceTarget,
   LandingZone,
   LayerVisibility,
-  TerrainGridResponse,
   Waypoint,
 } from '../types';
+import { CameraPreset, PickMode } from '../stores/useMissionStore';
 import { TerrainShader } from './shaders/terrainShader';
-import { IceGlowShader } from './shaders/iceGlowShader';
 import RoverLiveVisualizer from '../components/RoverLiveVisualizer';
-import SouthPoleContextMap from './SouthPoleContextMap';
 
-interface LunarMapProps {
-  terrain: TerrainGridResponse | null;
-  iceTargets: IceTarget[];
-  landingZones: LandingZone[];
-  selectedLandingZone: LandingZone | null;
-  selectedIceTarget: IceTarget | null;
-  onSelectLandingZone: (zone: LandingZone) => void;
-  onSelectIceTarget: (target: IceTarget) => void;
-  waypoints: Waypoint[];
-  currentWaypointIndex: number;
-  layers: LayerVisibility;
-  sunAzimuth: number;
-  sunElevation: number;
-  isPlaying: boolean;
-  playbackSpeed: number;
-  onWaypointChange: (index: number) => void;
+const SCENE_SPAN = 100.0;
+
+interface SceneTransform {
+  centerX: number;
+  centerY: number;
+  scale: number;
+  zMin: number;
 }
 
-// Scale factors for Three.js scene coordinates
-// 2500m map extent mapped to 100 Three.js units (scale = 0.04)
-const MAP_SCALE = 0.04;
-const ELEV_SCALE = 0.04;
-const MAP_CENTER = 1250.0;
-
-function toSceneCoords(x: number, y: number, z: number): [number, number, number] {
-  const sx = (x - MAP_CENTER) * MAP_SCALE;
-  const sz = -(y - MAP_CENTER) * MAP_SCALE; // Three.js Z corresponds to -Y in polar grid
-  const sy = (z + 1150) * ELEV_SCALE;       // Offset so crater floor is near 0
-  return [sx, sy, sz];
+function buildSceneTransform(heightData: BinaryHeightData | undefined): SceneTransform {
+  if (!heightData) {
+    return { centerX: 0, centerY: 0, scale: 0.02, zMin: 0 };
+  }
+  const { minx, maxx, miny, maxy } = heightData.boundsM;
+  const spanM = Math.max(maxx - minx, maxy - miny, 100);
+  return {
+    centerX: (minx + maxx) / 2,
+    centerY: (miny + maxy) / 2,
+    scale: SCENE_SPAN / spanM,
+    zMin: heightData.zMin,
+  };
 }
 
-// Terrain Mesh Component
+function sampleElevationM(heightData: BinaryHeightData | undefined, x: number, y: number): number {
+  if (!heightData) return 0;
+  const { minx, maxx, miny, maxy } = heightData.boundsM;
+  const u = THREE.MathUtils.clamp((x - minx) / Math.max(maxx - minx, 1e-3), 0, 1);
+  const v = THREE.MathUtils.clamp((maxy - y) / Math.max(maxy - miny, 1e-3), 0, 1);
+  const col = Math.min(heightData.width - 1, Math.max(0, Math.round(u * (heightData.width - 1))));
+  const row = Math.min(heightData.height - 1, Math.max(0, Math.round(v * (heightData.height - 1))));
+  return heightData.elevationsM[row * heightData.width + col] ?? heightData.zMin;
+}
+
 function TerrainMesh({
-  terrain,
+  heightData,
+  sceneTransform,
+  layersUrl,
+  exposureUrl,
+  iceUrl,
   layers,
+  maxSlopeDeg,
   sunAzimuth,
   sunElevation,
+  pickMode,
+  onPickCoordinate,
 }: {
-  terrain: TerrainGridResponse;
+  heightData: BinaryHeightData;
+  sceneTransform: SceneTransform;
+  layersUrl: string;
+  exposureUrl: string;
+  iceUrl: string;
   layers: LayerVisibility;
+  maxSlopeDeg: number;
   sunAzimuth: number;
   sunElevation: number;
+  pickMode: PickMode;
+  onPickCoordinate: (pt: Coordinate2D) => void;
 }) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const matRef = useRef<THREE.ShaderMaterial>(null);
+  const { invalidate } = useThree();
 
-  const { geometry, texture } = useMemo(() => {
-    const w = terrain.width;
-    const h = terrain.height;
-    const geom = new THREE.PlaneGeometry(100, 100, w - 1, h - 1);
+  const { geometry, heightTex, heightScale } = useMemo(() => {
+    const segX = Math.min(heightData.width - 1, 256);
+    const segY = Math.min(heightData.height - 1, 256);
+    const geom = new THREE.PlaneGeometry(SCENE_SPAN, SCENE_SPAN, segX, segY);
     geom.rotateX(-Math.PI / 2);
 
-    const pos = geom.attributes.position;
-    const slopeArr = new Float32Array(pos.count);
+    const rgba = new Uint8Array(heightData.width * heightData.height * 4);
+    for (let i = 0; i < heightData.quantizedU16.length; i++) {
+      const q = heightData.quantizedU16[i];
+      rgba[i * 4 + 0] = (q >> 8) & 0xff;
+      rgba[i * 4 + 1] = q & 0xff;
+      rgba[i * 4 + 2] = 0;
+      rgba[i * 4 + 3] = 255;
+    }
+    const hTex = new THREE.DataTexture(rgba, heightData.width, heightData.height, THREE.RGBAFormat);
+    hTex.minFilter = THREE.LinearFilter;
+    hTex.magFilter = THREE.LinearFilter;
+    hTex.wrapS = THREE.ClampToEdgeWrapping;
+    hTex.wrapT = THREE.ClampToEdgeWrapping;
+    hTex.flipY = false;
+    hTex.needsUpdate = true;
 
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
-        const idx = j * w + i;
-        const elev = terrain.elevations[j][i];
-        const slope = terrain.slopes[j][i];
-        pos.setY(idx, (elev + 1150) * ELEV_SCALE);
-        slopeArr[idx] = slope;
+    const zSpan = Math.max(heightData.zMax - heightData.zMin, 1.0);
+    return {
+      geometry: geom,
+      heightTex: hTex,
+      heightScale: zSpan * sceneTransform.scale,
+    };
+  }, [heightData, sceneTransform.scale]);
+
+  const uniforms = useMemo(() => TerrainShader.createUniforms(), []);
+
+  useEffect(() => {
+    uniforms.uHeightTex.value = heightTex;
+    uniforms.uHeightScale.value = heightScale;
+    uniforms.uTexelSize.value.set(1 / heightData.width, 1 / heightData.height);
+    uniforms.uPlaneSpan.value = SCENE_SPAN;
+    invalidate();
+    return () => {
+      heightTex.dispose();
+    };
+  }, [heightTex, heightScale, heightData.width, heightData.height, uniforms, invalidate]);
+
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(layersUrl, (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
       }
-    }
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.flipY = false;
+      uniforms.uLayersTex.value = tex;
+      uniforms.uHasLayers.value = 1.0;
+      invalidate();
+    });
+    return () => {
+      active = false;
+    };
+  }, [layersUrl, uniforms, invalidate]);
 
-    geom.computeVertexNormals();
-    geom.setAttribute('aSlope', new THREE.BufferAttribute(slopeArr, 1));
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(exposureUrl, (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
+      }
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.flipY = false;
+      uniforms.uExposureTex.value = tex;
+      uniforms.uHasExposure.value = 1.0;
+      invalidate();
+    });
+    return () => {
+      active = false;
+    };
+  }, [exposureUrl, uniforms, invalidate]);
 
-    let tex: THREE.Texture | null = null;
-    if (terrain.ohrc_texture_uri) {
-      tex = new THREE.TextureLoader().load(terrain.ohrc_texture_uri);
-      tex.wrapS = THREE.ClampToEdgeWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-    }
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(iceUrl, (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
+      }
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.flipY = false;
+      uniforms.uIceTex.value = tex;
+      uniforms.uHasIce.value = 1.0;
+      invalidate();
+    });
+    return () => {
+      active = false;
+    };
+  }, [iceUrl, uniforms, invalidate]);
 
-    return { geometry: geom, texture: tex };
-  }, [terrain]);
+  useEffect(() => {
+    const azR = (sunAzimuth * Math.PI) / 180;
+    const elR = (sunElevation * Math.PI) / 180;
+    uniforms.uSunDirection.value.set(
+      Math.sin(azR) * Math.cos(elR),
+      Math.sin(elR),
+      -Math.cos(azR) * Math.cos(elR)
+    );
+    uniforms.uShowSlopes.value = layers.slopes ? 1.0 : 0.0;
+    uniforms.uShowHazards.value = layers.hazards ? 1.0 : 0.0;
+    uniforms.uShowExposure.value = layers.sunExposure ? 1.0 : 0.0;
+    uniforms.uShowIce.value = layers.iceOverlay ? 1.0 : 0.0;
+    uniforms.uMaxSlope.value = maxSlopeDeg;
+    invalidate();
+  }, [sunAzimuth, sunElevation, layers, maxSlopeDeg, uniforms, invalidate]);
 
-  useFrame((state) => {
-    if (materialRef.current) {
-      materialRef.current.uniforms.uTime.value = state.clock.getElapsedTime();
-      materialRef.current.uniforms.uShowHazards.value = layers.hazards ? 1.0 : 0.0;
-      materialRef.current.uniforms.uShowSlopes.value = layers.slopes ? 1.0 : 0.0;
-      materialRef.current.uniforms.uWireframe.value = layers.wireframe ? 1.0 : 0.0;
-      
-      const azRad = (sunAzimuth * Math.PI) / 180;
-      const elRad = (sunElevation * Math.PI) / 180;
-      materialRef.current.uniforms.uSunDirection.value.set(
-        Math.sin(azRad) * Math.cos(elRad),
-        Math.sin(elRad),
-        -Math.cos(azRad) * Math.cos(elRad)
-      );
-    }
-  });
+  const handlePointerClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!pickMode) return;
+    e.stopPropagation();
+    const wx = sceneTransform.centerX + e.point.x / sceneTransform.scale;
+    const wy = sceneTransform.centerY - e.point.z / sceneTransform.scale;
+    onPickCoordinate({ x: Math.round(wx * 10) / 10, y: Math.round(wy * 10) / 10 });
+  };
 
   return (
-    <mesh ref={meshRef} geometry={geometry} receiveShadow castShadow>
+    <mesh geometry={geometry} onClick={handlePointerClick}>
       <shaderMaterial
-        ref={materialRef}
+        ref={matRef}
         vertexShader={TerrainShader.vertexShader}
         fragmentShader={TerrainShader.fragmentShader}
-        uniforms={{
-          uTexture: { value: texture },
-          uHasTexture: { value: texture ? 1.0 : 0.0 },
-          uSunDirection: { value: new THREE.Vector3(-0.76, 0.026, -0.64) },
-          uShowSlopes: { value: layers.slopes ? 1.0 : 0.0 },
-          uShowHazards: { value: layers.hazards ? 1.0 : 0.0 },
-          uMaxSlope: { value: 10.0 },
-          uTime: { value: 0.0 },
-          uWireframe: { value: layers.wireframe ? 1.0 : 0.0 },
-        }}
+        uniforms={uniforms}
         wireframe={layers.wireframe}
       />
     </mesh>
   );
 }
 
-// Subsurface Ice Glow Marker Component
-function IceTargetMarker({
-  target,
-  isSelected,
-  onSelect,
+function SunPathArc({
+  arc,
+  sunAzimuth,
+  sunElevation,
 }: {
-  target: IceTarget;
-  isSelected: boolean;
-  onSelect: () => void;
+  arc: EphemerisArcPoint[];
+  sunAzimuth: number;
+  sunElevation: number;
 }) {
-  const shaderRef = useRef<THREE.ShaderMaterial>(null);
-  const [sx, sy, sz] = toSceneCoords(target.center.x, target.center.y, -1148);
-
-  useFrame((state) => {
-    if (shaderRef.current) {
-      shaderRef.current.uniforms.uTime.value = state.clock.getElapsedTime();
-    }
-  });
-
-  const radius = Math.max(Math.sqrt(target.area_m2 / Math.PI) * MAP_SCALE, 1.8);
-
-  return (
-    <group position={[sx, sy + 0.3, sz]} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
-      {/* Volumetric Pulsating Glow Cylinder */}
-      <mesh rotation={[0, 0, 0]}>
-        <cylinderGeometry args={[radius, radius * 1.2, 1.5, 32]} />
-        <shaderMaterial
-          ref={shaderRef}
-          vertexShader={IceGlowShader.vertexShader}
-          fragmentShader={IceGlowShader.fragmentShader}
-          uniforms={{
-            uTime: { value: 0.0 },
-            uColor: { value: new THREE.Color(isSelected ? '#39FF14' : '#00F0FF') },
-            uThickness: { value: target.thickness_m },
-            uConfidence: { value: target.confidence },
-          }}
-          transparent
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      {/* Surface target beacon ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.8, 0]}>
-        <ringGeometry args={[radius * 0.9, radius * 1.05, 32]} />
-        <meshBasicMaterial
-          color={isSelected ? '#39FF14' : '#00F0FF'}
-          transparent
-          opacity={0.85}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      {/* Sci-Fi Label */}
-      <Html position={[0, 2.5, 0]} center distanceFactor={45}>
-        <div
-          onClick={onSelect}
-          className={`cursor-pointer px-2.5 py-1 rounded-md text-xs font-mono-tech flex flex-col items-center gap-0.5 whitespace-nowrap transition-all duration-300 ${
-            isSelected
-              ? 'bg-neon-green/90 text-space-950 font-bold shadow-glow-green scale-110'
-              : 'bg-space-900/85 text-cyan-glow border border-cyan-glow/40 hover:scale-105 shadow-glow-cyan'
-          }`}
-        >
-          <span className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
-            ICE TRAP #{target.id}
-          </span>
-          <span className="text-[10px] opacity-80">
-            {target.thickness_m.toFixed(1)}m | CPR: {target.mean_cpr.toFixed(2)}
-          </span>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-// Landing Zone Marker Component
-function LandingZoneMarker({
-  zone,
-  isSelected,
-  onSelect,
-}: {
-  zone: LandingZone;
-  isSelected: boolean;
-  onSelect: () => void;
-}) {
-  const [sx, sy, sz] = toSceneCoords(zone.center.x, zone.center.y, 45);
-  const radius = Math.max(zone.radius_m * MAP_SCALE * 0.4, 2.0);
-
-  return (
-    <group position={[sx, sy + 0.4, sz]} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
-      {/* Outer Rotating Landing Corridor Ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[radius * 0.9, radius * 1.0, 32]} />
-        <meshBasicMaterial
-          color={isSelected ? '#39FF14' : '#FFD700'}
-          transparent
-          opacity={0.8}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      {/* Target Crosshairs */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.6, 16]} />
-        <meshBasicMaterial color={isSelected ? '#39FF14' : '#FFD700'} />
-      </mesh>
-
-      {/* Beacon Light */}
-      <pointLight color={isSelected ? '#39FF14' : '#FFD700'} intensity={2.5} distance={12} />
-
-      <Html position={[0, 2.8, 0]} center distanceFactor={45}>
-        <div
-          onClick={onSelect}
-          className={`cursor-pointer px-2.5 py-1 rounded-md text-xs font-mono-tech flex flex-col items-center gap-0.5 whitespace-nowrap transition-all duration-300 ${
-            isSelected
-              ? 'bg-neon-green/90 text-space-950 font-bold shadow-glow-green scale-110'
-              : 'bg-space-900/85 text-solar-gold border border-solar-gold/40 hover:scale-105'
-          }`}
-        >
-          <span>SAFE SITE #{zone.id}</span>
-          <span className="text-[10px] opacity-80">
-            Slope: {zone.mean_slope_deg.toFixed(1)}° | Score: {(zone.score * 100).toFixed(0)}%
-          </span>
-        </div>
-      </Html>
-    </group>
-  );
-}
-
-// 3D Path Line Spline Component
-function TraversalPath({ waypoints }: { waypoints: Waypoint[] }) {
-  const points = useMemo(() => {
-    if (!waypoints || waypoints.length < 2) return [];
-    return waypoints.map((wp) => {
-      const [sx, sy, sz] = toSceneCoords(wp.x, wp.y, wp.elevation);
-      return new THREE.Vector3(sx, sy + 0.35, sz);
+  const radius = 58;
+  const arcPts = useMemo(() => {
+    if (!arc || arc.length < 2) return [];
+    return arc.map((pt) => {
+      const azR = (pt.sun_az_deg * Math.PI) / 180;
+      const elR = (Math.max(pt.sun_el_deg, -2) * Math.PI) / 180;
+      return new THREE.Vector3(
+        radius * Math.sin(azR) * Math.cos(elR),
+        12 + radius * Math.sin(elR) * 2.2,
+        -radius * Math.cos(azR) * Math.cos(elR)
+      );
     });
-  }, [waypoints]);
+  }, [arc]);
 
-  if (points.length < 2) return null;
+  const azR = (sunAzimuth * Math.PI) / 180;
+  const elR = (sunElevation * Math.PI) / 180;
+  const sunPos: [number, number, number] = [
+    radius * Math.sin(azR) * Math.cos(elR),
+    12 + radius * Math.sin(elR) * 2.2,
+    -radius * Math.cos(azR) * Math.cos(elR),
+  ];
 
   return (
     <group>
-      <Line
-        points={points}
-        color="#39FF14"
-        lineWidth={3.5}
-        dashed={false}
-      />
-      {/* Waypoint milestone dots */}
-      {waypoints.filter((_, idx) => idx % 20 === 0 || idx === waypoints.length - 1).map((wp, idx) => {
-        const [sx, sy, sz] = toSceneCoords(wp.x, wp.y, wp.elevation);
-        return (
-          <mesh key={idx} position={[sx, sy + 0.35, sz]}>
-            <sphereGeometry args={[0.22, 12, 12]} />
-            <meshBasicMaterial color="#39FF14" />
-          </mesh>
-        );
-      })}
+      {arcPts.length >= 2 && (
+        <Line points={arcPts} color="#d9a441" lineWidth={1.2} transparent opacity={0.45} />
+      )}
+      <mesh position={sunPos}>
+        <sphereGeometry args={[1.35, 16, 16]} />
+        <meshBasicMaterial color="#f2c464" />
+      </mesh>
     </group>
   );
 }
 
+function OrbiterSwath({ visible }: { visible: boolean }) {
+  const groupRef = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!visible || !groupRef.current) return;
+    const t = clock.getElapsedTime() * 0.25;
+    groupRef.current.position.set(Math.sin(t) * 35, 34, ((t * 14) % 100) - 50);
+  });
+  if (!visible) return null;
+  return (
+    <group ref={groupRef}>
+      <mesh>
+        <boxGeometry args={[1.4, 0.5, 1.0]} />
+        <meshStandardMaterial color="#d4cfc4" metalness={0.7} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, -16, 0]}>
+        <coneGeometry args={[11, 32, 4, 1, true]} />
+        <meshBasicMaterial
+          color="#a8d5e5"
+          transparent
+          opacity={0.14}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function SubsurfaceCoreVolume({
+  target,
+  position,
+  scale,
+}: {
+  target: IceTarget;
+  position: [number, number, number];
+  scale: number;
+}) {
+  const rad = Math.max(Math.sqrt(target.area_m2 / Math.PI) * scale, 1.4);
+  const depthVis = Math.max(target.thickness_m * 0.9, 1.2);
+  return (
+    <group position={[position[0], position[1] - depthVis * 0.35, position[2]]}>
+      {/* P50 core body */}
+      <mesh>
+        <cylinderGeometry args={[rad * 0.65, rad * 0.65, depthVis, 24]} />
+        <meshBasicMaterial color="#a8d5e5" transparent opacity={0.38} depthWrite={false} />
+      </mesh>
+      {/* P10-P90 uncertainty shell */}
+      <mesh>
+        <cylinderGeometry args={[rad, rad, depthVis * 1.35, 24]} />
+        <meshBasicMaterial color="#a8d5e5" transparent opacity={0.14} depthWrite={false} wireframe />
+      </mesh>
+    </group>
+  );
+}
+
+function CameraController({
+  preset,
+  nonce,
+  targetCoords,
+  landerCoords,
+}: {
+  preset: CameraPreset;
+  nonce: number;
+  targetCoords: [number, number, number] | null;
+  landerCoords: [number, number, number] | null;
+}) {
+  const controlsRef = useRef<any>(null);
+  const { camera, invalidate } = useThree();
+  const goalPos = useRef<THREE.Vector3 | null>(null);
+  const goalTarget = useRef<THREE.Vector3 | null>(null);
+
+  useEffect(() => {
+    if (nonce === 0) return;
+    if (preset === 'perspective') {
+      goalPos.current = new THREE.Vector3(0, 52, 62);
+      goalTarget.current = new THREE.Vector3(0, 4, 0);
+    } else if (preset === 'nadir') {
+      goalPos.current = new THREE.Vector3(0, 96, 0.01);
+      goalTarget.current = new THREE.Vector3(0, 0, 0);
+    } else if (preset === 'target' && targetCoords) {
+      goalPos.current = new THREE.Vector3(targetCoords[0] + 18, targetCoords[1] + 18, targetCoords[2] + 22);
+      goalTarget.current = new THREE.Vector3(...targetCoords);
+    } else if (preset === 'lander' && landerCoords) {
+      goalPos.current = new THREE.Vector3(landerCoords[0] + 16, landerCoords[1] + 16, landerCoords[2] + 18);
+      goalTarget.current = new THREE.Vector3(...landerCoords);
+    }
+    invalidate();
+  }, [preset, nonce, targetCoords, landerCoords, invalidate]);
+
+  useFrame((_, delta) => {
+    if (!goalPos.current || !goalTarget.current || !controlsRef.current) return;
+    const t = 1 - Math.exp(-6 * Math.min(delta, 0.1));
+    camera.position.lerp(goalPos.current, t);
+    controlsRef.current.target.lerp(goalTarget.current, t);
+    controlsRef.current.update();
+    if (camera.position.distanceTo(goalPos.current) < 0.25) {
+      goalPos.current = null;
+      goalTarget.current = null;
+    } else {
+      invalidate();
+    }
+  });
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enableDamping
+      dampingFactor={0.08}
+      maxPolarAngle={Math.PI / 2 - 0.03}
+      minDistance={8}
+      maxDistance={175}
+    />
+  );
+}
+
+interface LunarMapProps {
+  heightData: BinaryHeightData | undefined;
+  layersUrl: string;
+  exposureUrl: string;
+  iceUrl: string;
+  arc: EphemerisArcPoint[];
+  iceTargets: IceTarget[];
+  landingZones: LandingZone[];
+  selectedLandingZone: LandingZone | null;
+  selectedIceTarget: IceTarget | null;
+  customStart: Coordinate2D | null;
+  customGoal: Coordinate2D | null;
+  pickMode: PickMode;
+  onPickCoordinate: (pt: Coordinate2D) => void;
+  onSelectLandingZone: (id: number) => void;
+  onSelectIceTarget: (id: number) => void;
+  waypoints: Waypoint[];
+  layers: LayerVisibility;
+  maxSlopeDeg: number;
+  sunAzimuth: number;
+  sunElevation: number;
+  earthAzimuth: number;
+  earthElevation: number;
+  isPlaying: boolean;
+  simTimeRef: React.MutableRefObject<number>;
+  isPlayingRef: React.MutableRefObject<boolean>;
+  speedRef: React.MutableRefObject<number>;
+  cameraPreset: CameraPreset;
+  cameraRequestNonce: number;
+}
+
 export default function LunarMap({
-  terrain,
+  heightData,
+  layersUrl,
+  exposureUrl,
+  iceUrl,
+  arc,
   iceTargets,
   landingZones,
   selectedLandingZone,
   selectedIceTarget,
+  customStart,
+  customGoal,
+  pickMode,
+  onPickCoordinate,
   onSelectLandingZone,
   onSelectIceTarget,
   waypoints,
-  currentWaypointIndex,
   layers,
+  maxSlopeDeg,
   sunAzimuth,
   sunElevation,
+  earthAzimuth,
+  earthElevation,
   isPlaying,
-  playbackSpeed,
-  onWaypointChange,
+  simTimeRef,
+  isPlayingRef,
+  speedRef,
+  cameraPreset,
+  cameraRequestNonce,
 }: LunarMapProps) {
-  const controlsRef = useRef<any>(null);
+  const [dpr, setDpr] = useState(1.5);
+  const st = useMemo(() => buildSceneTransform(heightData), [heightData]);
 
-  // Camera preset actions
-  const resetCamera = () => {
-    if (controlsRef.current) {
-      controlsRef.current.reset();
-      controlsRef.current.target.set(0, 0, 0);
-    }
-  };
+  const toSceneCoords = useMemo(
+    () =>
+      (x: number, y: number, z: number): [number, number, number] => [
+        (x - st.centerX) * st.scale,
+        (z - st.zMin) * st.scale,
+        -(y - st.centerY) * st.scale,
+      ],
+    [st]
+  );
 
-  const topDownView = () => {
-    if (controlsRef.current) {
-      controlsRef.current.object.position.set(0, 85, 0);
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
-    }
-  };
+  const pathPoints = useMemo(() => {
+    if (!waypoints || waypoints.length < 2) return [];
+    return waypoints.map((wp) => {
+      const [sx, sy, sz] = toSceneCoords(wp.x, wp.y, wp.elevation);
+      return new THREE.Vector3(sx, sy + 0.25, sz);
+    });
+  }, [waypoints, toSceneCoords]);
+
+  const selectedTargetPos = useMemo<[number, number, number] | null>(() => {
+    if (!selectedIceTarget) return null;
+    const z = sampleElevationM(heightData, selectedIceTarget.center.x, selectedIceTarget.center.y);
+    return toSceneCoords(selectedIceTarget.center.x, selectedIceTarget.center.y, z);
+  }, [selectedIceTarget, heightData, toSceneCoords]);
+
+  const selectedLanderPos = useMemo<[number, number, number] | null>(() => {
+    const pt = customStart ?? selectedLandingZone?.center;
+    if (!pt) return null;
+    const z = sampleElevationM(heightData, pt.x, pt.y);
+    return toSceneCoords(pt.x, pt.y, z);
+  }, [customStart, selectedLandingZone, heightData, toSceneCoords]);
+
+  const earthVecEnd = useMemo<[number, number, number] | null>(() => {
+    if (!selectedLanderPos) return null;
+    const azR = (earthAzimuth * Math.PI) / 180;
+    const elR = (Math.max(earthElevation, 1) * Math.PI) / 180;
+    const len = 24;
+    return [
+      selectedLanderPos[0] + len * Math.sin(azR) * Math.cos(elR),
+      selectedLanderPos[1] + len * Math.sin(elR) + 4,
+      selectedLanderPos[2] - len * Math.cos(azR) * Math.cos(elR),
+    ];
+  }, [selectedLanderPos, earthAzimuth, earthElevation]);
+
+  const activeDemandLoop = isPlaying || layers.orbiterSwath ? 'always' : 'demand';
 
   return (
-    <div className="relative w-full h-full bg-space-950 overflow-hidden">
-      {/* Georeferenced real NASA LROC south-pole basemap inset */}
-      <SouthPoleContextMap
-        visible={layers.basemap}
-        iceTargets={iceTargets}
-        landingZones={landingZones}
-        waypoints={waypoints}
-        siteLonlat={terrain?.site_lonlat}
-      />
-
-      {/* Quick Camera Preset Toolbar */}
-      <div className="absolute top-4 right-4 z-20 flex gap-2">
-        <button
-          onClick={resetCamera}
-          className="px-3 py-1.5 bg-space-900/80 hover:bg-space-800 text-slate-200 hover:text-cyan-glow border border-slate-700/60 rounded-md text-xs font-mono-tech backdrop-blur-md transition-colors"
-        >
-          Perspective 3D
-        </button>
-        <button
-          onClick={topDownView}
-          className="px-3 py-1.5 bg-space-900/80 hover:bg-space-800 text-slate-200 hover:text-cyan-glow border border-slate-700/60 rounded-md text-xs font-mono-tech backdrop-blur-md transition-colors"
-        >
-          Nadir Top-Down
-        </button>
-      </div>
+    <div
+      className={`relative w-full h-full bg-regolith-bg ${
+        pickMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+      }`}
+    >
+      {pickMode && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 panel-elevated px-4 py-1.5 rounded text-xs font-medium text-sun">
+          Click terrain to place {pickMode === 'start' ? 'landing start pin' : 'target goal pin'}
+        </div>
+      )}
 
       <Canvas
-        shadows
-        camera={{ position: [0, 48, 55], fov: 45, near: 0.1, far: 1000 }}
-        className="w-full h-full cursor-grab active:cursor-grabbing"
+        dpr={dpr}
+        frameloop={activeDemandLoop}
+        camera={{ position: [0, 52, 62], fov: 44, near: 0.2, far: 600 }}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
       >
-        <color attach="background" args={['#07090e']} />
-        
-        {/* Distant Deep Space Background Stars */}
-        <Stars radius={150} depth={60} count={6000} factor={4} saturation={0} fade speed={1} />
-        
-        {/* Lighting */}
-        <ambientLight intensity={0.12} />
+        <color attach="background" args={['#151412']} />
+        <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(1.5)} />
+
+        <ambientLight intensity={0.22} color="#ded9ce" />
         <directionalLight
-          position={[-60, 45, -50]}
-          intensity={2.2}
-          castShadow
-          shadow-mapSize-width={2048}
-          shadow-mapSize-height={2048}
-        />
-        
-        <OrbitControls
-          ref={controlsRef}
-          enableDamping
-          dampingFactor={0.05}
-          maxPolarAngle={Math.PI / 2 - 0.02}
-          minDistance={10}
-          maxDistance={180}
+          position={[
+            50 * Math.sin((sunAzimuth * Math.PI) / 180),
+            Math.max(8, 50 * Math.sin((sunElevation * Math.PI) / 180)),
+            -50 * Math.cos((sunAzimuth * Math.PI) / 180),
+          ]}
+          intensity={1.65}
+          color="#f4ebd8"
         />
 
-        {/* 3D Lunar DEM Terrain Mesh */}
-        {terrain && layers.dem && (
+        <CameraController
+          preset={cameraPreset}
+          nonce={cameraRequestNonce}
+          targetCoords={selectedTargetPos}
+          landerCoords={selectedLanderPos}
+        />
+
+        {heightData && layers.dem && (
           <TerrainMesh
-            terrain={terrain}
+            heightData={heightData}
+            sceneTransform={st}
+            layersUrl={layersUrl}
+            exposureUrl={exposureUrl}
+            iceUrl={iceUrl}
             layers={layers}
+            maxSlopeDeg={maxSlopeDeg}
             sunAzimuth={sunAzimuth}
             sunElevation={sunElevation}
+            pickMode={pickMode}
+            onPickCoordinate={onPickCoordinate}
           />
         )}
 
-        {/* Subsurface Ice Targets */}
+        {layers.sunArc && (
+          <SunPathArc arc={arc} sunAzimuth={sunAzimuth} sunElevation={sunElevation} />
+        )}
+
+        <OrbiterSwath visible={layers.orbiterSwath} />
+
+        {/* Candidate ice deposit rings draped directly onto DEM */}
         {layers.iceOverlay &&
-          iceTargets.map((target) => (
-            <IceTargetMarker
-              key={target.id}
-              target={target}
-              isSelected={selectedIceTarget?.id === target.id}
-              onSelect={() => onSelectIceTarget(target)}
-            />
-          ))}
+          iceTargets.map((target) => {
+            const z = sampleElevationM(heightData, target.center.x, target.center.y);
+            const [sx, sy, sz] = toSceneCoords(target.center.x, target.center.y, z);
+            const radius = Math.max(Math.sqrt(target.area_m2 / Math.PI) * st.scale, 1.4);
+            const selected = selectedIceTarget?.id === target.id;
+            return (
+              <group
+                key={target.id}
+                position={[sx, sy + 0.35, sz]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectIceTarget(target.id);
+                }}
+              >
+                <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry args={[radius * 0.85, radius, 28]} />
+                  <meshBasicMaterial
+                    color={selected ? '#f4f2ed' : '#a8d5e5'}
+                    transparent
+                    opacity={selected ? 0.95 : 0.72}
+                    side={THREE.DoubleSide}
+                  />
+                </mesh>
+              </group>
+            );
+          })}
 
-        {/* Safe Landing Zones */}
+        {/* Subsurface Core-Sample 3D volume for selected target */}
+        {layers.coreVolume && selectedIceTarget && selectedTargetPos && (
+          <SubsurfaceCoreVolume
+            target={selectedIceTarget}
+            position={selectedTargetPos}
+            scale={st.scale}
+          />
+        )}
+
+        {/* Landing ellipses draped onto DEM */}
         {layers.landingZones &&
-          landingZones.map((zone) => (
-            <LandingZoneMarker
-              key={zone.id}
-              zone={zone}
-              isSelected={selectedLandingZone?.id === zone.id}
-              onSelect={() => onSelectLandingZone(zone)}
-            />
-          ))}
+          landingZones.map((zone) => {
+            const z = sampleElevationM(heightData, zone.center.x, zone.center.y);
+            const [sx, sy, sz] = toSceneCoords(zone.center.x, zone.center.y, z);
+            const radius = Math.max(zone.radius_m * st.scale * 0.45, 1.6);
+            const selected = selectedLandingZone?.id === zone.id;
+            return (
+              <group
+                key={zone.id}
+                position={[sx, sy + 0.35, sz]}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectLandingZone(zone.id);
+                }}
+              >
+                <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry args={[radius * 0.88, radius, 28]} />
+                  <meshBasicMaterial
+                    color={selected ? '#f2c464' : '#c99c45'}
+                    transparent
+                    opacity={selected ? 0.95 : 0.65}
+                    side={THREE.DoubleSide}
+                  />
+                </mesh>
+                {selected && (
+                  <mesh position={[0, 0.55, 0]}>
+                    <cylinderGeometry args={[0.25, 0.45, 0.9, 6]} />
+                    <meshStandardMaterial color="#d8d2c7" metalness={0.6} roughness={0.4} />
+                  </mesh>
+                )}
+              </group>
+            );
+          })}
 
-        {/* Rover Traversal Path */}
-        {layers.path && <TraversalPath waypoints={waypoints} />}
+        {/* Custom picked pins */}
+        {customStart && (
+          <mesh
+            position={toSceneCoords(
+              customStart.x,
+              customStart.y,
+              sampleElevationM(heightData, customStart.x, customStart.y) + 25
+            )}
+          >
+            <coneGeometry args={[0.7, 2.2, 12]} />
+            <meshBasicMaterial color="#e8b85b" />
+          </mesh>
+        )}
+        {customGoal && (
+          <mesh
+            position={toSceneCoords(
+              customGoal.x,
+              customGoal.y,
+              sampleElevationM(heightData, customGoal.x, customGoal.y) + 25
+            )}
+          >
+            <coneGeometry args={[0.7, 2.2, 12]} />
+            <meshBasicMaterial color="#a8d5e5" />
+          </mesh>
+        )}
 
-        {/* Animated Lunar Rover Visualizer */}
+        {/* Earth Line-of-Sight ray from lander */}
+        {selectedLanderPos && earthVecEnd && (
+          <Line
+            points={[selectedLanderPos, earthVecEnd]}
+            color="#a8d5e5"
+            lineWidth={1}
+            dashed
+            dashSize={1.2}
+            gapSize={0.8}
+          />
+        )}
+
+        {/* Ink-white traversal polyline */}
+        {layers.path && pathPoints.length >= 2 && (
+          <Line points={pathPoints} color="#f5f3ee" lineWidth={2.8} />
+        )}
+
+        {/* Rover Visualizer */}
         {layers.rover && waypoints.length > 0 && (
           <RoverLiveVisualizer
             waypoints={waypoints}
-            currentIndex={currentWaypointIndex}
-            isPlaying={isPlaying}
-            playbackSpeed={playbackSpeed}
-            onWaypointChange={onWaypointChange}
+            simTimeRef={simTimeRef}
+            isPlayingRef={isPlayingRef}
+            speedRef={speedRef}
             toSceneCoords={toSceneCoords}
             sunAzimuth={sunAzimuth}
             sunElevation={sunElevation}

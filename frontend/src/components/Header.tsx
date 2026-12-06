@@ -1,98 +1,139 @@
-import React, { useState, useEffect } from 'react';
-import { Radio, Compass, Satellite, ShieldCheck, Activity, Moon } from 'lucide-react';
-import { HealthResponse } from '../types';
+import React from 'react';
+import { Command, PanelLeft, PanelRight } from 'lucide-react';
+import { HealthResponse, SceneMetadata, SiteCatalogEntry } from '../types';
+import { useMissionStore } from '../stores/useMissionStore';
 
 interface HeaderProps {
-  health: HealthResponse | null;
-  siteName?: string;
-  crsName?: string;
+  health?: HealthResponse;
+  scene?: SceneMetadata;
+  sites: SiteCatalogEntry[];
 }
 
-export default function Header({
-  health,
-  siteName = 'Faustini Crater PSR (87.3°S, 77.0°E)',
-  crsName = 'IAU2000 Moon Polar Stereographic (EPSG:3031)',
-}: HeaderProps) {
-  const [currentTime, setCurrentTime] = useState<string>('');
+export default function Header({ health, scene, sites }: HeaderProps) {
+  const siteId = useMissionStore((s) => s.siteId);
+  const setSiteId = useMissionStore((s) => s.setSiteId);
+  const epochUtc = useMissionStore((s) => s.epochUtc);
+  const evidenceOpen = useMissionStore((s) => s.evidenceOpen);
+  const routeOpen = useMissionStore((s) => s.routeOpen);
+  const setEvidenceOpen = useMissionStore((s) => s.setEvidenceOpen);
+  const setRouteOpen = useMissionStore((s) => s.setRouteOpen);
+  const setCommandPaletteOpen = useMissionStore((s) => s.setCommandPaletteOpen);
 
-  useEffect(() => {
-    const update = () => {
-      const now = new Date();
-      setCurrentTime(now.toISOString().replace('T', ' ').substring(0, 19) + ' UTC');
-    };
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const isNominal = health?.status === 'NOMINAL' || health?.datasets_ready;
+  const isSynthetic = scene?.is_synthetic ?? false;
+  const hasSar = scene?.has_sar ?? false;
 
   return (
-    <header className="w-full bg-space-900/90 backdrop-blur-md border-b border-slate-700/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-30 select-none">
-      {/* Left: Mission Branding & ISRO SAR Polarimetry */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-glow/10 border border-cyan-glow/40 shadow-glow-cyan">
-          <Moon className="w-5 h-5 text-cyan-glow animate-pulse" />
-          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-neon-green border-2 border-space-950" />
+    <header className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-regolith-surface z-30">
+      {/* Product identity & site selector */}
+      <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="font-display text-2xl leading-none tracking-tight text-regolith-ink">
+            Lunar Ice Engine
+          </h1>
+          <span className="hidden sm:inline text-xs text-regolith-muted">
+            South Polar Prospecting
+          </span>
         </div>
 
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-sm font-bold tracking-wider text-slate-100 font-mono-tech flex items-center gap-1.5">
-              VIDURA CONSCIENCE
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-glow/20 text-cyan-glow border border-cyan-glow/30">
-                CHANDRAYAAN-2 SAR
+        <label className="flex items-center gap-2 text-xs text-regolith-muted">
+          <span className="sr-only">Target Site</span>
+          <select
+            aria-label="Target Site"
+            value={siteId}
+            onChange={(e) => setSiteId(e.target.value)}
+            className="bg-regolith-bg text-regolith-ink border border-white/15 rounded px-2.5 py-1 text-xs font-medium"
+          >
+            {sites.map((s) => (
+              <option key={s.site_id} value={s.site_id}>
+                {s.site_id} ({Math.abs(s.lat_deg).toFixed(2)}°S, {s.lon_deg_e.toFixed(2)}°E)
+                {s.local_measured_dem_ready ? '' : ' [requires fetch]'}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* Persistent Data Provenance Chip (WP7 honesty requirement) */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {scene && (
+          <div
+            className="flex items-center gap-2 px-2.5 py-1 rounded border border-white/10 bg-regolith-bg font-data text-regolith-muted"
+            title={`CRS: ${scene.crs_name} | Source: ${scene.provenance?.dem_source || 'LOLA'}`}
+          >
+            <span className="text-regolith-ink">LOLA {scene.pixel_size_m} m/px</span>
+            {scene.interpolated_pct !== null && (
+              <span>{scene.interpolated_pct.toFixed(1)}% interp</span>
+            )}
+            <span className="hidden md:inline">{scene.crs_name}</span>
+            {scene.provenance?.dem_sha256_prefix && (
+              <span className="hidden xl:inline opacity-75">
+                #{scene.provenance.dem_sha256_prefix.slice(0, 8)}
               </span>
-            </h1>
+            )}
           </div>
-          <p className="text-[11px] text-slate-400 font-mono-tech flex items-center gap-2">
-            <span>{siteName}</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-400">{crsName}</span>
-          </p>
-        </div>
-      </div>
+        )}
 
-      {/* Center: Mission Sensors & Status Indicators */}
-      <div className="hidden lg:flex items-center gap-6 text-xs font-mono-tech text-slate-300">
-        <div className="flex items-center gap-1.5">
-          <Satellite className="w-4 h-4 text-cyan-glow" />
-          <span className="text-slate-400">DFSAR:</span>
-          <span className="text-cyan-glow">S/L-Band Stokes</span>
-        </div>
+        {isSynthetic && (
+          <span
+            className="px-2 py-1 rounded border border-sun/40 bg-sun/10 text-sun font-medium"
+            title="Active scene is not fully measured planetary data."
+          >
+            {scene?.data_provenance === 'synthetic'
+              ? 'SYNTHETIC FIXTURE'
+              : !hasSar
+              ? 'MEASURED DEM · NO LOCAL SAR'
+              : 'SYNTHETIC'}
+          </span>
+        )}
 
-        <div className="flex items-center gap-1.5">
-          <Compass className="w-4 h-4 text-solar-gold" />
-          <span className="text-slate-400">OHRC:</span>
-          <span className="text-solar-gold">0.25m Optical</span>
-        </div>
+        <span className="hidden lg:inline font-data text-regolith-muted px-2 py-1 rounded border border-white/10">
+          {epochUtc.replace('T', ' ').slice(0, 16)} UTC
+        </span>
 
-        <div className="flex items-center gap-1.5">
-          <Radio className="w-4 h-4 text-neon-green" />
-          <span className="text-slate-400">DEM:</span>
-          <span className="text-neon-green">LOLA/TMC 5m/px</span>
-        </div>
-      </div>
-
-      {/* Right: Live UTC Epoch & System Status Pill */}
-      <div className="flex items-center gap-3">
-        {/* Live UTC Clock */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-space-850 border border-slate-700/50 text-xs font-mono-tech text-slate-300">
-          <Activity className="w-3.5 h-3.5 text-cyan-glow animate-pulse" />
-          <span>{currentTime || '2026-08-22 12:00:00 UTC'}</span>
-        </div>
-
-        {/* Telemetry Status Pill */}
-        <div
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono-tech font-semibold border transition-colors ${
-            isNominal
-              ? 'bg-neon-green/10 text-neon-green border-neon-green/40 shadow-glow-green'
-              : 'bg-solar-gold/10 text-solar-gold border-solar-gold/40'
+        <span
+          className={`px-2 py-1 rounded text-xs font-medium border ${
+            health?.status === 'NOMINAL'
+              ? 'border-white/15 text-regolith-ink'
+              : 'border-hazard/40 text-hazard'
           }`}
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>{isNominal ? 'TEL: NOMINAL' : 'INITIALIZING'}</span>
-        </div>
+          {health?.status ?? 'Connecting'}
+        </span>
+      </div>
+
+      {/* Panel & Command Palette Controls */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setEvidenceOpen(!evidenceOpen)}
+          aria-pressed={evidenceOpen}
+          className="px-2.5 py-1.5 rounded border border-white/10 hover:bg-white/5 text-xs flex items-center gap-1.5 text-regolith-ink"
+          title="Toggle Evidence Panel"
+        >
+          <PanelLeft className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Evidence</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRouteOpen(!routeOpen)}
+          aria-pressed={routeOpen}
+          className="px-2.5 py-1.5 rounded border border-white/10 hover:bg-white/5 text-xs flex items-center gap-1.5 text-regolith-ink"
+          title="Toggle Route Panel"
+        >
+          <PanelRight className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Route</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          className="px-2.5 py-1.5 rounded border border-white/15 hover:bg-white/10 text-xs flex items-center gap-1.5 text-regolith-ink"
+          title="Command Palette (Ctrl/Cmd+K)"
+        >
+          <Command className="w-3.5 h-3.5" />
+          <span className="font-data text-xs">⌘K</span>
+        </button>
       </div>
     </header>
   );

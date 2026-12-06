@@ -1,103 +1,88 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  ResponsiveContainer,
-  AreaChart,
   Area,
-  LineChart,
+  AreaChart,
+  CartesianGrid,
   Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ReferenceLine,
-  CartesianGrid,
 } from 'recharts';
-import { TrendingDown, Zap, ShieldAlert, Sun, Activity } from 'lucide-react';
 import { Waypoint } from '../types';
 
 interface TraversalChartProps {
   waypoints: Waypoint[];
   currentIndex: number;
+  maxSlopeDeg: number;
+  reserveSocPct: number;
   onSeekIndex?: (index: number) => void;
 }
 
 export default function TraversalChart({
   waypoints,
   currentIndex,
+  maxSlopeDeg,
+  reserveSocPct,
   onSeekIndex,
 }: TraversalChartProps) {
-  const [activeTab, setActiveTab] = useState<'elevation' | 'battery'>('elevation');
+  const [activeTab, setActiveTab] = useState<'elevation' | 'energy'>('elevation');
 
-  // Downsample data for smooth chart rendering
   const chartData = useMemo(() => {
     if (!waypoints || waypoints.length === 0) return [];
-    // Downsample if more than 120 points to ensure smooth 60fps performance
-    const step = Math.max(1, Math.floor(waypoints.length / 100));
+    const step = Math.max(1, Math.floor(waypoints.length / 90));
     return waypoints
       .filter((_, idx) => idx % step === 0 || idx === waypoints.length - 1)
       .map((wp) => ({
         index: wp.seq,
-        distKm: +(wp.distance_from_start / 1000).toFixed(2),
+        distM: Math.round(wp.distance_from_start),
         elevation: +wp.elevation.toFixed(1),
         slope: +wp.slope.toFixed(1),
         batterySoc: +wp.battery_soc.toFixed(1),
         sunExposure: +(wp.sun_exposure * 100).toFixed(0),
-        lit: wp.lit,
       }));
   }, [waypoints]);
 
-  const curDistKm =
+  const curDistM =
     waypoints.length > 0 && waypoints[currentIndex]
-      ? +(waypoints[currentIndex].distance_from_start / 1000).toFixed(2)
+      ? Math.round(waypoints[currentIndex].distance_from_start)
       : 0;
 
-  if (waypoints.length === 0) {
-    return (
-      <div className="glass-panel p-4 rounded-xl flex items-center justify-center text-slate-400 text-xs font-mono-tech">
-        Execute a 3D traverse calculation to render real-time terrain and battery telemetry profiles.
-      </div>
-    );
-  }
+  if (waypoints.length === 0) return null;
 
   return (
-    <div className="glass-panel p-3.5 rounded-xl space-y-3 font-mono-tech select-none shadow-hud">
-      {/* Header with Tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-2">
-        <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-cyan-glow" />
-          <span className="text-xs font-bold text-slate-200 tracking-wide">
-            TRAVERSAL TELEMETRY PROFILES
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1 bg-space-850 p-0.5 rounded-lg border border-slate-700/60 text-xs">
+    <div className="panel-surface rounded-md p-3 space-y-2 pointer-events-auto">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-regolith-ink">Traverse Profile</span>
+        <div className="flex items-center gap-1 border border-white/10 rounded p-0.5 text-xs">
           <button
+            type="button"
             onClick={() => setActiveTab('elevation')}
-            className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 ${
+            className={`px-2.5 py-0.5 rounded ${
               activeTab === 'elevation'
-                ? 'bg-cyan-glow text-space-950 font-bold shadow-glow-cyan'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-regolith-ink text-regolith-bg font-medium'
+                : 'text-regolith-muted hover:text-regolith-ink'
             }`}
           >
-            <TrendingDown className="w-3.5 h-3.5" />
-            Elevation & Slope
+            Elevation &amp; Slope
           </button>
-
           <button
-            onClick={() => setActiveTab('battery')}
-            className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 ${
-              activeTab === 'battery'
-                ? 'bg-neon-green text-space-950 font-bold shadow-glow-green'
-                : 'text-slate-400 hover:text-slate-200'
+            type="button"
+            onClick={() => setActiveTab('energy')}
+            className={`px-2.5 py-0.5 rounded ${
+              activeTab === 'energy'
+                ? 'bg-regolith-ink text-regolith-bg font-medium'
+                : 'text-regolith-muted hover:text-regolith-ink'
             }`}
           >
-            <Zap className="w-3.5 h-3.5" />
-            Battery SoC & Sun
+            Battery SoC &amp; Sun
           </button>
         </div>
       </div>
 
-      {/* Chart Area */}
-      <div className="h-44 w-full">
+      <div className="h-36 w-full">
         <ResponsiveContainer width="100%" height="100%">
           {activeTab === 'elevation' ? (
             <AreaChart
@@ -108,85 +93,40 @@ export default function TraversalChart({
                 }
               }}
             >
-              <defs>
-                <linearGradient id="elevGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#00F0FF" stopOpacity={0.45} />
-                  <stop offset="95%" stopColor="#00F0FF" stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient id="slopeGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#FF3B30" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#FF3B30" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-              <XAxis
-                dataKey="distKm"
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
-                unit=" km"
-              />
-              <YAxis
-                yAxisId="elev"
-                stroke="#00F0FF"
-                tick={{ fontSize: 10 }}
-                domain={[-1250, 100]}
-                unit=" m"
-              />
-              <YAxis
-                yAxisId="slope"
-                orientation="right"
-                stroke="#FF3B30"
-                tick={{ fontSize: 10 }}
-                domain={[0, 15]}
-                unit="°"
-              />
-
+              <XAxis dataKey="distM" stroke="#9b9488" tick={{ fontSize: 11 }} unit=" m" />
+              <YAxis yAxisId="elev" stroke="#a8d5e5" tick={{ fontSize: 11 }} domain={['auto', 'auto']} unit=" m" />
+              <YAxis yAxisId="slope" orientation="right" stroke="#c96550" tick={{ fontSize: 11 }} domain={[0, 25]} unit="°" />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0b0e14',
-                  borderColor: '#00F0FF',
-                  borderRadius: '8px',
-                  fontSize: '11px',
-                  fontFamily: 'monospace',
+                  backgroundColor: '#1f1d1a',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  borderRadius: '6px',
+                  fontSize: '12px',
                 }}
               />
-
-              {/* 10 degree maximum slope limit line */}
-              <ReferenceLine
-                yAxisId="slope"
-                y={10}
-                stroke="#FF3B30"
-                strokeDasharray="4 4"
-                label={{ value: '10° HAZARD CEILING', fill: '#FF3B30', fontSize: 10, position: 'top' }}
-              />
-
-              {/* Current rover position marker */}
-              <ReferenceLine
-                x={curDistKm}
-                stroke="#39FF14"
-                strokeWidth={2}
-                label={{ value: 'ROVER', fill: '#39FF14', fontSize: 10, position: 'top' }}
-              />
-
+              <ReferenceLine yAxisId="slope" y={maxSlopeDeg} stroke="#c96550" strokeDasharray="4 4" />
+              <ReferenceLine x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
               <Area
                 yAxisId="elev"
                 type="monotone"
                 dataKey="elevation"
                 name="Elevation (m)"
-                stroke="#00F0FF"
+                stroke="#a8d5e5"
+                fill="#a8d5e5"
+                fillOpacity={0.14}
                 strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#elevGradient)"
+                isAnimationActive={false}
               />
               <Line
                 yAxisId="slope"
                 type="monotone"
                 dataKey="slope"
-                name="Slope Grade (°)"
-                stroke="#FF3B30"
+                name="Segment Slope (°)"
+                stroke="#c96550"
                 strokeWidth={1.5}
                 dot={false}
+                isAnimationActive={false}
               />
             </AreaChart>
           ) : (
@@ -198,70 +138,39 @@ export default function TraversalChart({
                 }
               }}
             >
-              <defs>
-                <linearGradient id="socGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#39FF14" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#39FF14" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
-
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-              <XAxis
-                dataKey="distKm"
-                stroke="#64748b"
-                tick={{ fontSize: 10 }}
-                unit=" km"
-              />
-              <YAxis
-                yAxisId="soc"
-                stroke="#39FF14"
-                tick={{ fontSize: 10 }}
-                domain={[0, 100]}
-                unit="%"
-              />
-              <YAxis
-                yAxisId="sun"
-                orientation="right"
-                stroke="#FFD700"
-                tick={{ fontSize: 10 }}
-                domain={[0, 100]}
-                unit="%"
-              />
-
+              <XAxis dataKey="distM" stroke="#9b9488" tick={{ fontSize: 11 }} unit=" m" />
+              <YAxis yAxisId="soc" stroke="#f4f2ed" tick={{ fontSize: 11 }} domain={[0, 100]} unit="%" />
+              <YAxis yAxisId="sun" orientation="right" stroke="#e8b85b" tick={{ fontSize: 11 }} domain={[0, 100]} unit="%" />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0b0e14',
-                  borderColor: '#39FF14',
-                  borderRadius: '8px',
-                  fontSize: '11px',
-                  fontFamily: 'monospace',
+                  backgroundColor: '#1f1d1a',
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  borderRadius: '6px',
+                  fontSize: '12px',
                 }}
               />
-
-              <ReferenceLine
-                x={curDistKm}
-                stroke="#39FF14"
-                strokeWidth={2}
-                label={{ value: 'ROVER', fill: '#39FF14', fontSize: 10, position: 'top' }}
-              />
-
+              <ReferenceLine yAxisId="soc" y={reserveSocPct} stroke="#c96550" strokeDasharray="4 4" />
+              <ReferenceLine x={curDistM} stroke="#f4f2ed" strokeWidth={1.5} />
               <Line
                 yAxisId="soc"
                 type="monotone"
                 dataKey="batterySoc"
                 name="Battery SoC (%)"
-                stroke="#39FF14"
-                strokeWidth={2.5}
+                stroke="#f4f2ed"
+                strokeWidth={2}
                 dot={false}
+                isAnimationActive={false}
               />
               <Line
                 yAxisId="sun"
                 type="monotone"
                 dataKey="sunExposure"
                 name="Solar Exposure (%)"
-                stroke="#FFD700"
+                stroke="#e8b85b"
                 strokeWidth={1.5}
                 dot={false}
+                isAnimationActive={false}
               />
             </LineChart>
           )}
