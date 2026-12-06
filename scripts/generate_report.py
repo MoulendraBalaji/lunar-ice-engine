@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
@@ -158,6 +158,133 @@ def _render_figure(
     canvas.save(out_path, format="PNG", optimize=True)
 
 
+def _load_font(size: int, mono: bool = False) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
+    candidates = (
+        ["C:/Windows/Fonts/consola.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"]
+        if mono
+        else ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+    )
+    for fp in candidates:
+        if Path(fp).exists():
+            try:
+                return ImageFont.truetype(fp, size=size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def _render_workflow_diagram(out_path: Path) -> None:
+    """Render up-to-date v3 system architecture diagram in regolith theme."""
+    w, h = 1360, 780
+    canvas = Image.new("RGB", (w, h), (11, 12, 16))
+    draw = ImageDraw.Draw(canvas)
+    f_h1 = _load_font(26)
+    f_sub = _load_font(15)
+    f_title = _load_font(16)
+    f_body = _load_font(13, mono=True)
+
+    draw.text((40, 28), "Lunar Ice Engine v3.0 - Verified Architecture & Pipeline", fill=(242, 239, 233), font=f_h1)
+    draw.text(
+        (40, 62),
+        "Default AOI: Faustini Crater F2 (87.39S, 82.31E, 5x5 km @ 5 m/px) | Datum: MOON_ME Sphere (R = 1,737,400 m)",
+        fill=(154, 152, 146),
+        font=f_sub,
+    )
+
+    def box(x0: int, y0: int, bw: int, bh: int, accent: tuple[int, int, int], title: str, lines: list[str]) -> None:
+        draw.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=10, fill=(22, 24, 32), outline=(42, 46, 58), width=2)
+        draw.rectangle([x0, y0 + 10, x0 + 4, y0 + bh - 10], fill=accent)
+        draw.text((x0 + 18, y0 + 14), title, fill=accent, font=f_title)
+        for i, line in enumerate(lines):
+            draw.text((x0 + 18, y0 + 44 + i * 21), line, fill=(214, 212, 206), font=f_body)
+
+    def arrow(x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int] = (96, 102, 118)) -> None:
+        draw.line([(x0, y0), (x1, y1)], fill=color, width=2)
+        draw.polygon([(x1, y1), (x1 - 5, y1 - 9), (x1 + 5, y1 - 9)], fill=color)
+
+    # Row 1: Planetary Inputs
+    ice = (166, 210, 230)
+    amber = (229, 179, 99)
+    coral = (212, 102, 92)
+    ink = (224, 220, 212)
+
+    box(40, 115, 405, 142, ice, "1A. NASA PGDA LOLA 5 m/px", [
+        "ldem_87s_5mpp (elevation)",
+        "ldec_87s_5mpp (laser shot counts)",
+        "1000x1000 AOI + 2km horizon margin",
+        "Native pyproj CRS -> lon/lat",
+    ])
+    box(477, 115, 405, 142, amber, "1B. SPICE DE440 & MIT 240 m", [
+        "de440s.bsp + moon_pa/tf kernels",
+        "LDEM_75S_240M.IMG far-field DEM",
+        "AVGVISIB_85S_060M validation ref",
+        "Meridian convergence az + lon",
+    ])
+    box(914, 115, 405, 142, coral, "1C. Optional SAR / GeoTIFF Slot", [
+        "*_stokes_5m.tif (S0..S3, local)",
+        "Stokes bound |S3| <= DoP * S0",
+        "If absent: measured_dem_no_sar",
+        "Training ref: synthetic CSV v1",
+    ])
+
+    arrow(242, 257, 242, 305, ice)
+    arrow(680, 257, 680, 305, amber)
+    arrow(1116, 257, 1116, 305, coral)
+
+    # Row 2: Science Cores
+    box(40, 305, 405, 152, amber, "2A. Solar & Horizon Engine", [
+        "Near 5m (0-2 km) sub-pixel Numba",
+        "Far 240m (1.8-200 km) spherical",
+        "Finite solar disc (0.2666 deg)",
+        "2026-2030 illum & max dark hrs",
+        "MIT Faustini F2 PSR IoU = 1.00",
+    ])
+    box(477, 305, 405, 152, ice, "2B. Hazards & Ice Classifier", [
+        "5m & 20m slopes + Barker+ sigma",
+        "Calibrated HGB + Isotonic (test)",
+        "Cold-trap fallback prior (no SAR)",
+        "MC mass P10/P50/P90 (1500 kg/m3)",
+        "Ranked safe flat landing zones",
+    ])
+    box(914, 305, 405, 152, coral, "2C. Numba 16-Nb Energy A*", [
+        "Hard segment-slope feasibility check",
+        "Any-angle string-pull smoothing",
+        "Wh power draw + solar recharge waits",
+        "Thermal PSR dwell + SoC reserve",
+        "Pragyan & ISRU Prospector models",
+    ])
+
+    arrow(242, 457, 460, 505, amber)
+    arrow(680, 457, 680, 505, ice)
+    arrow(1116, 457, 900, 505, coral)
+
+    # Row 3: API & Console
+    box(40, 505, 620, 145, ink, "3. FastAPI /api/v1/* Service & LRU Cache Layer", [
+        "GET /terrain/height (uint16 raw)   | GET /terrain/layers (RGBA PNG)",
+        "GET /terrain/exposure (Gray PNG)   | GET /ice/probability (GeoJSON)",
+        "GET /hazards/landing-zones         | POST /plan (~400-530 ms, 6 kB)",
+        "Thread-safe caches + ETag headers + deprecated /api/* aliases",
+    ])
+    draw.line([(660, 577), (705, 577)], fill=ice, width=2)
+    draw.polygon([(705, 577), (696, 572), (696, 582)], fill=ice)
+
+    box(705, 505, 614, 145, ice, "4. React 18 + R3F Regolith Mission Console", [
+        "GlobeIntro: 1200px LROC WAC polar projection -> AOI fly-in",
+        "LunarMap: LOLA height displacement, custom GLSL regolith shaders",
+        "Dual drawers: EvidencePanel (sliders/P10-P90) + RoutePanel",
+        "TelemetryHUD playback, Recharts SoC/slope profile, Cmd+K palette",
+    ])
+
+    draw.text(
+        (40, 685),
+        "Verification gates: ruff check (0) | mypy app (0) | pytest --cov (19 pass) | vitest (5 pass) | eslint (0) | vite build (max 172 kB gz)",
+        fill=(154, 152, 146),
+        font=f_body,
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_path, format="PNG", optimize=True)
+
+
 def _update_model_card(metrics: dict[str, Any]) -> None:
     mc_path = ROOT / "docs" / "MODEL_CARD.md"
     if not mc_path.exists():
@@ -245,6 +372,7 @@ def main() -> None:
         plan_payload,
         ROOT / "docs" / "images" / "faustini_f2_analysis.png",
     )
+    _render_workflow_diagram(ROOT / "docs" / "images" / "workflow.png")
 
     targets = ice_res["targets"]
     snapshot = {

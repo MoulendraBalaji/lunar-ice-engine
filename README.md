@@ -97,6 +97,8 @@ docker compose up --build
 
 ## Architecture & Documentation
 
+![Lunar Ice Engine v3.0 Architecture & Pipeline](docs/images/workflow.png)
+
 - **Science, Equations & Constants**: [`docs/SCIENCE.md`](docs/SCIENCE.md)
 - **ML Model Card & Limitations**: [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md)
 - **Dataset Manifest & Sources**: [`docs/DATA.md`](docs/DATA.md) and [`data/manifest.yaml`](data/manifest.yaml)
