@@ -1,0 +1,103 @@
+# Lunar Ice Engine - Real Planetary Data Manifest
+# Documents every external dataset, URL, CRS, resolution, licence, and verification status.
+
+datasets:
+  lola_5m_dem:
+    name: "LRO LOLA 5 m/px South Polar DEM (87-90S)"
+    filename: "ldem_87s_5mpp.tif"
+    url: "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/87S/ldem_87s_5mpp.tif"
+    resolution_m: 5.0
+    crs_proj4: "+proj=stere +lat_0=-90 +lat_ts=-90 +lon_0=0 +x_0=0 +y_0=0 +R=1737400 +units=m +no_defs"
+    datum: "MOON_ME (DE421)"
+    citation: "Barker et al. 2021, Planetary and Space Science 203:105119"
+    licence: "Public Domain (NASA / GSFC PGDA)"
+    verified_url: true
+    notes: "~90% of pixels are interpolated between LOLA tracks; slope RMS error ~1.5-2.5 deg."
+
+  lola_5m_slope:
+    name: "LRO LOLA 5 m/px South Polar Slope (87-90S)"
+    filename: "ldsm_87s_5mpp.tif"
+    url: "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/87S/ldsm_87s_5mpp.tif"
+    resolution_m: 5.0
+    licence: "Public Domain (NASA / GSFC PGDA)"
+    verified_url: true
+
+  lola_5m_counts:
+    name: "LRO LOLA 5 m/px Data Counts per Pixel (87-90S)"
+    filename: "ldec_87s_5mpp.tif"
+    url: "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/87S/ldec_87s_5mpp.tif"
+    resolution_m: 5.0
+    licence: "Public Domain (NASA / GSFC PGDA)"
+    verified_url: true
+    notes: "Used to quantify interpolated vs directly measured LOLA pixels."
+
+  lola_5m_hillshade:
+    name: "LRO LOLA 5 m/px South Polar Hillshade (87-90S)"
+    filename: "ldem_87s_5mpp_hillshade.tif"
+    url: "https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/87S/ldem_87s_5mpp_hillshade.tif"
+    resolution_m: 5.0
+    licence: "Public Domain (NASA / GSFC PGDA)"
+    verified_url: true
+
+  lola_polar_illumination_2016:
+    name: "LOLA Polar Average Illumination Map (85-90S, 60 m/px)"
+    filename: "AVGVISIB_85S_060M_201608.IMG"
+    label_filename: "AVGVISIB_85S_060M_201608.LBL"
+    url: "https://imbrium.mit.edu/EXTRAS/ILLUMINATION/IMG/AVGVISIB_85S_060M_201608.IMG"
+    label_url: "https://imbrium.mit.edu/EXTRAS/ILLUMINATION/IMG/AVGVISIB_85S_060M_201608.LBL"
+    resolution_m: 60.0
+    citation: "Mazarico et al. 2011, Icarus 211(2), 1066-1081"
+    licence: "Public Domain (NASA LOLA Team / MIT)"
+    verified_url: true
+
+  lroc_wac_south_pole_mosaic:
+    name: "LROC WAC South Pole Mosaic (PIA13523, 600 km span)"
+    filename: "lunar_south_pole_lroc.jpg"
+    url: "https://upload.wikimedia.org/wikipedia/commons/4/40/LRO_WAC_South_Pole_Mosaic.jpg"
+    catalog_url: "https://photojournal.jpl.nasa.gov/catalog/PIA13523"
+    licence: "Public Domain (NASA / GSFC / Arizona State University)"
+    verified_url: true
+
+  spice_kernels:
+    lsk:
+      filename: "naif0012.tls"
+      url: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/lsk/naif0012.tls"
+      verified_url: true
+    spk:
+      filename: "de440s.bsp"
+      url: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp"
+      verified_url: true
+    pck_text:
+      filename: "pck00011.tpc"
+      url: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc"
+      verified_url: true
+    pck_moon:
+      filename: "moon_pa_de440_200625.bpc"
+      url: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/moon_pa_de440_200625.bpc"
+      verified_url: true
+    fk_moon:
+      filename: "moon_de440_250416.tf"
+      url: "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/fk/satellites/moon_de440_250416.tf"
+      verified_url: true
+
+  pending_manual_or_pds:
+    ch2_dfsar:
+      name: "Chandrayaan-2 DFSAR L+S Band Polarimetric SAR"
+      url: "https://pradan.issdc.gov.in/ch2/"
+      access: "ISSDC PRADAN registration required; requires geocoding, calibration, and multilooking."
+      verified_url: false
+    lro_minirf:
+      name: "LRO Mini-RF S-band Hybrid-Pol Polar Mosaics"
+      url: "https://ode.rsl.wustl.edu/moon/"
+      access: "Public via PDS Lunar Orbital Data Explorer (ODE); requires product selection & reprojection."
+      verified_url: true
+    lro_diviner:
+      name: "LRO Diviner Polar Temperature & Rock Abundance Products"
+      url: "https://pds-geosciences.wustl.edu/missions/lro/diviner.htm"
+      access: "Public via PDS Geosciences / ODE; requires PDS IMG->GeoTIFF reprojection."
+      verified_url: true
+    kplo_shadowcam:
+      name: "KPLO ShadowCam PSR Optical Imagery"
+      url: "https://pds.shadowcam.im-ldi.com/"
+      access: "Public via ShadowCam PDS Archive."
+      verified_url: true

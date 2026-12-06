@@ -1,4 +1,9 @@
-# Development / CI-only dependencies for the Vidura Conscience backend.
+# Development / CI dependencies for Lunar Ice Engine backend
 pytest>=8.0,<10.0
-# starlette TestClient requires the httpx client package.
+pytest-cov>=5.0,<8.0
 httpx>=0.27.0,<1.0
+ruff>=0.4,<1.0
+mypy>=1.10,<2.0
+types-PyYAML>=6.0
+pandas>=2.2,<4.0
+skops>=0.10,<1.0

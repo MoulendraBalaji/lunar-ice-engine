@@ -1,0 +1,54 @@
+# Lunar Ice Engine - Rover Profile Registry
+# Every physical parameter includes its literature/mission source or TODO(verify).
+# Unverified engineering assumptions are surfaced in the UI as assumption tooltips.
+
+default_rover: isru_prospector
+
+rovers:
+  pragyan_class:
+    name: "Pragyan-Class Micro-Rover"
+    description: "Chandrayaan-2/3 heritage solar-powered 6-wheel rover (~27 kg)"
+    mass_kg: 27.0
+    mass_source: "ISRO Chandrayaan-2 Mission Profile (27 kg)"
+    wheel_radius_m: 0.065               # TODO(verify): exact Chandrayaan-2 wheel radius not published in public press kit
+    wheelbase_m: 0.75                   # TODO(verify): estimated from 0.90 x 0.75 x 0.85 m chassis dimensions (ISRO)
+    max_slope_deg: 10.0                 # TODO(verify): conservative regolith traction/tipover bound
+    nominal_speed_ms: 0.01              # ISRO Chandrayaan-2 nominal velocity (1 cm/s)
+    min_speed_ms: 0.005                 # TODO(verify): minimum grade crawl rate
+    battery_capacity_wh: 72.0           # TODO(verify): ~6 Ah @ ~12 V nominal pack reported in secondary summaries
+    reserve_soc_pct: 20.0               # Flight-ops reserve floor (no silent clamp)
+    initial_soc_pct: 100.0
+    solar_panel_area_m2: 0.35           # TODO(verify): sized to yield ~50 W at peak normal incidence (50 W ISRO spec)
+    solar_panel_efficiency: 0.28        # TODO(verify): space-grade triple-junction cell nominal
+    solar_peak_power_w: 50.0            # ISRO Chandrayaan-2 Pragyan 50 W solar power spec
+    idle_avionics_power_w: 12.0         # TODO(verify): avionics + comms baseline
+    heater_psr_power_w: 18.0            # TODO(verify): survival heating draw in shadowed PSR (<110 K)
+    driving_base_power_w: 15.0          # TODO(verify): 6x BLDC wheel drive nominal power
+    rolling_resistance_coeff: 0.08      # TODO(verify): lunar regolith sinkage / Wong (2008) terramechanics estimate
+    min_survival_temp_k: 213.0          # TODO(verify): non-cryogenic electronics survival lower limit (-60 C)
+    psr_dwell_limit_s: 3600.0           # TODO(verify): 1 hour maximum continuous PSR excursion for solar micro-rover
+    thermal_tau_s: 2400.0               # TODO(verify): lumped thermal time constant
+
+  isru_prospector:
+    name: "Mid-Size ISRU Polar Prospector"
+    description: "Configurable 250 kg class polar volatile prospecting rover with PSR thermal survival"
+    mass_kg: 250.0                      # TODO(verify): mid-size ISRU class reference assumption
+    mass_source: "TODO(verify): Engineering reference class (between Pragyan 27 kg and VIPER 430 kg)"
+    wheel_radius_m: 0.22                # TODO(verify)
+    wheelbase_m: 1.60                   # TODO(verify)
+    max_slope_deg: 15.0                 # TODO(verify): active suspension grade capability
+    nominal_speed_ms: 0.08              # TODO(verify): 8 cm/s nominal prospecting traverse speed
+    min_speed_ms: 0.03                  # TODO(verify)
+    battery_capacity_wh: 1800.0         # TODO(verify): Li-ion polar prospecting battery pack
+    reserve_soc_pct: 20.0               # Flight-ops reserve floor
+    initial_soc_pct: 100.0
+    solar_panel_area_m2: 1.40           # TODO(verify): articulated vertical-axis polar solar array
+    solar_panel_efficiency: 0.29        # TODO(verify)
+    solar_peak_power_w: 420.0           # TODO(verify)
+    idle_avionics_power_w: 45.0         # TODO(verify)
+    heater_psr_power_w: 65.0            # TODO(verify): survival heater draw in ~40 K PSR
+    driving_base_power_w: 85.0          # TODO(verify)
+    rolling_resistance_coeff: 0.065     # TODO(verify): lunar regolith sinkage estimate
+    min_survival_temp_k: 170.0          # TODO(verify)
+    psr_dwell_limit_s: 14400.0          # TODO(verify): 4 hours maximum continuous PSR excursion before thermal egress
+    thermal_tau_s: 7200.0               # TODO(verify)

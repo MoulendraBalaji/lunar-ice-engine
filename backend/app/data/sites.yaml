@@ -1,0 +1,129 @@
+# Lunar Ice Engine - South Polar Site Registry
+# Coordinates verified against USGS Gazetteer of Planetary Nomenclature and cited literature.
+# Projection note: PGDA LOLA 5 m/px mosaic (ldem_87s_5mpp.tif) covers X, Y in [-100000, +100000] m
+# around the South Pole (~86.7 deg S at corners, complete 87-90 deg S).
+
+default_site: Faustini_F2_DSC
+
+sites:
+  Faustini_F2_DSC:
+    name: "Faustini Crater — Doubly-Shadowed Crater F2"
+    lat_deg: -87.39
+    lon_deg_E: 82.31
+    diameter_km: 1.1
+    aoi_half_km: 2.5          # 5 x 5 km primary AOI (1000 x 1000 px @ 5 m/px)
+    margin_km: 2.0            #DEM buffer for horizon ray-casting (9 x 9 km cut)
+    in_lola_87s_5m: true
+    split: train
+    verified: true
+    source: "ISRO/PRL Chandrayaan-2 DFSAR report (CPR > 1.0, DoP < 0.13 in 1.1 km DSC inside Faustini)"
+
+  Faustini:
+    name: "Faustini Crater PSR Floor"
+    lat_deg: -87.30
+    lon_deg_E: 77.00
+    usgs_center_lat_deg: -87.18
+    usgs_center_lon_deg_E: 84.31
+    diameter_km: 39.0
+    aoi_half_km: 5.0          # 10 x 10 km secondary AOI (2000 x 2000 px @ 5 m/px)
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: test
+    verified: true
+    source: "Williams et al. 2024, PSJ 5, 209 (PSR ~664 km2); USGS Gazetteer crater center 87.18S, 84.31E (D=42.48 km)"
+
+  Shackleton:
+    name: "Shackleton Crater"
+    lat_deg: -89.67
+    lon_deg_E: 129.78
+    diameter_km: 21.0
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: val
+    verified: true
+    source: "USGS Gazetteer of Planetary Nomenclature (89.67S, 129.78E, D=21.0 km)"
+
+  Shoemaker:
+    name: "Shoemaker Crater"
+    lat_deg: -88.10
+    lon_deg_E: 44.90
+    diameter_km: 51.0
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: train
+    verified: true
+    source: "LCROSS candidate-site documents / USGS Gazetteer"
+
+  Haworth:
+    name: "Haworth Crater"
+    lat_deg: -87.50
+    lon_deg_E: -5.00
+    diameter_km: 51.0
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: train
+    verified: true
+    source: "Margot et al. 1999 (87.5S, 356E)"
+
+  deGerlache:
+    name: "de Gerlache Crater"
+    lat_deg: -88.48
+    lon_deg_E: -32.71
+    diameter_km: 32.71
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: train
+    verified: true
+    source: "USGS Gazetteer of Planetary Nomenclature (88.48S, 327.29E, D=32.71 km)"
+
+  Sverdrup:
+    name: "Sverdrup Crater"
+    lat_deg: -88.32
+    lon_deg_E: -153.39
+    diameter_km: 33.0
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: true
+    split: train
+    verified: true
+    source: "USGS Gazetteer of Planetary Nomenclature (~88.32S, 206.61E)"
+
+  Cabeus:
+    name: "Cabeus Crater (LCROSS Impact Site)"
+    lat_deg: -85.33
+    lon_deg_E: -35.50
+    diameter_km: 100.58
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: false     # Outside 87S 5 m mosaic; requires 80S/83S LOLA GDR
+    split: train
+    verified: true
+    source: "USGS Gazetteer (85.33S, 324.50E, D=100.58 km); Colaprete et al. 2010 Science 330, 463 (5.6 +/- 2.9 wt% H2O)"
+
+  Nobile:
+    name: "Nobile Crater"
+    lat_deg: -85.20
+    lon_deg_E: 53.30
+    diameter_km: 73.0
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: false     # Outside 87S 5 m mosaic
+    split: train
+    verified: true
+    source: "USGS Gazetteer of Planetary Nomenclature"
+
+  Amundsen:
+    name: "Amundsen Crater"
+    lat_deg: -84.44
+    lon_deg_E: 103.39
+    diameter_km: 103.39
+    aoi_half_km: 5.0
+    margin_km: 2.0
+    in_lola_87s_5m: false     # Outside 87S 5 m mosaic
+    split: train
+    verified: true
+    source: "USGS Gazetteer of Planetary Nomenclature (84.44S, 103.39E, D=103.39 km)"
